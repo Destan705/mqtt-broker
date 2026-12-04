@@ -4,6 +4,7 @@
 #include <netinet/in.h>
 #include <string.h>
 #include <signal.h>
+#include "parser.h"
 
 
 static volatile sig_atomic_t running = 1;
@@ -117,23 +118,10 @@ int main(void){
          printf("Type=%d\n", type);
 
          //lenght print
-         int length = 0;
          int start = 0;
-         int multiplier = 1;
-         
-         for(int i=1; i<5; i++){
-         
-            length = length + ( (buf[i]&0x7F) * multiplier);
+         int length = parse_length(buf, n, &start);
 
-            multiplier = multiplier * 128;
-
-            if( (buf[i] & 0x80)==0){
-                start=i+1;
-                break;
-            }
-        }
-
-        if(start==0){
+        if(length==-1){
 
             printf("Invalid Lenght\n");
             break;
@@ -143,16 +131,19 @@ int main(void){
 
         if(type==1){
 
-        if(memcmp(&buf[start+2], "MQTT", 4) == 0){
+        int result = check_connect(buf, n, start);
 
-            printf("Protocol is MQTT\n");
-
-        }else{
-
+        if(result==-1){
             printf("Protocol is not MQTT\n");
             break;
-
         }
+
+        if(result==-2){
+            printf("Invalid ID length.\n");
+            break;
+        }
+
+        printf("Protocol is MQTT\n");
 
         // What version the broker is
         int level = buf[start+6];
@@ -168,11 +159,6 @@ int main(void){
         int id_length = buf[start+10] * 256 + buf[start+11];
 
         printf("ID length=%d\n",id_length);
-
-        if(start+12+id_length > n){
-            printf("Invalid ID length.\n");
-            break;
-        }
 
         //Name of the clent
         for( int i=0; i<id_length ; i++){
