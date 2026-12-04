@@ -90,23 +90,107 @@ int main(void){
     
     printf("client fd = %d\n", client_fd);
 
+    while(1){
+
     // reads what client has sent you smd prints it
     unsigned char buf[1024];
     ssize_t n= read(client_fd, buf, sizeof(buf));// returns how many bytes it read
     if(n==-1){
         perror("Failed to read from the cleint");
-        close(client_fd);
-        close(fd);
-        return 1;
+
+        break;
     }
 
     if(n==0){
         printf("Client disconnected\n");
+
+        break;
     }else{
+        // hex print
         for(int i=0; i<n; i++){
             printf("%02x ", buf[i]);
         }
          printf("\n");
+
+         // type print
+         int type= buf[0]>>4;
+         printf("Type=%d\n", type);
+
+         //lenght print
+         int length = 0;
+         int start = 0;
+         int multiplier = 1;
+         
+         for(int i=1; i<5; i++){
+         
+            length = length + ( (buf[i]&0x7F) * multiplier);
+
+            multiplier = multiplier * 128;
+
+            if( (buf[i] & 0x80)==0){
+                start=i+1;
+                break;
+            }
+        }
+
+        if(start==0){
+
+            printf("Invalid Lenght\n");
+            break;
+        }
+
+        printf("Lenght=%d\n",length);
+
+        if(type==1){
+
+        if(memcmp(&buf[start+2], "MQTT", 4) == 0){
+
+            printf("Protocol is MQTT\n");
+
+        }else{
+
+            printf("Protocol is not MQTT\n");
+            break;
+
+        }
+
+        // What version the broker is
+        int level = buf[start+6];
+
+        printf("Level=%d\n",level);
+
+        //How much a client can stay allive with out saying anything
+        int keepalive = buf[start+8] * 256 + buf[start+9];
+
+        printf("Keep Alive=%d\n",keepalive);
+
+        // The length of name of the client
+        int id_length = buf[start+10] * 256 + buf[start+11];
+
+        printf("ID length=%d\n",id_length);
+
+        if(start+12+id_length > n){
+            printf("Invalid ID length.\n");
+            break;
+        }
+
+        //Name of the clent
+        for( int i=0; i<id_length ; i++){
+
+            printf("%c", buf[start+12+i]);
+
+        }
+
+        printf("\n");
+    
+        unsigned char connack[4] = {0x20, 0x02, 0x00, 0x00};
+        
+
+        write(client_fd, connack, sizeof(connack));
+    }
+
+
+     }
     }
  close(client_fd);
 
