@@ -3,6 +3,7 @@
 
 int main(void){
     int start = 0;
+    int failed = 0;
 
     // Test 1: short length
     unsigned char test1[2] = {0x10, 0x0c};
@@ -11,6 +12,7 @@ int main(void){
         printf("Test 1 passed\n");
     }else{
         printf("Test 1 FAILED\n");
+        failed++;
     }
 
     // Test 2: long length
@@ -20,6 +22,7 @@ int main(void){
         printf("Test 2 passed\n");
     }else{
         printf("Test 2 FAILED\n");
+        failed++;
     }
 
      // Test 3: broken length
@@ -29,6 +32,7 @@ int main(void){
         printf("Test 3 passed\n");
     }else{
         printf("Test 3 FAILED\n");
+        failed++;
     }
 
 
@@ -39,6 +43,7 @@ int main(void){
         printf("Test 4 passed\n");
     }else{
         printf("Test 4 FAILED\n");
+        failed++;
     }
 
     // Test 5: wrong CONNECT
@@ -48,6 +53,7 @@ int main(void){
         printf("Test 5 passed\n");
     }else{
         printf("Test 5 FAILED\n");
+        failed++;
     }
 
         // Test 6: good CONNECT
@@ -57,9 +63,10 @@ int main(void){
         printf("Test 6 passed\n");
     }else{
         printf("Test 6 FAILED\n");
+        failed++;
     }
 
 
 
-    return 0;
+    return failed == 0 ? 0 : 1;
 }
