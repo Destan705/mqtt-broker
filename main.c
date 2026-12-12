@@ -1,10 +1,17 @@
 #include <stdio.h>
 #include <sys/socket.h>
+#include <sys/epoll.h>
 #include <unistd.h>
+#include <fcntl.h>
+#include <errno.h>
 #include <netinet/in.h>
 #include <string.h>
 #include <signal.h>
 #include "parser.h"
+#include "client.h"
+#include "buffer.h"
+
+#define MAX_EVENTS 64   // how many ready sockets epoll_wait can hand back at once
 
 
 static volatile sig_atomic_t running = 1;
@@ -12,6 +19,177 @@ static volatile sig_atomic_t running = 1;
 void handle_sigint(int sig) {
     (void)sig;
     running = 0;
+}
+
+// Every client slot. Free slots have in_use = 0.
+static struct client clients[MAX_CLIENTS];
+
+static int epfd; // the epoll watch list
+
+
+// Makes a socket non-blocking: read/accept/write return right away instead of waiting.
+static int set_nonblocking(int fd){
+    int flags = fcntl(fd, F_GETFL, 0);
+    if(flags == -1){
+        return -1;
+    }
+    return fcntl(fd, F_SETFL, flags | O_NONBLOCK);
+}
+
+
+// The one way a client leaves: stop watching it, close it, free its slot.
+static void close_client(struct client *c){
+    printf("client fd = %d closed\n", c->fd);
+    epoll_ctl(epfd, EPOLL_CTL_DEL, c->fd, NULL);
+    close(c->fd);
+    c->in_use = 0;
+    c->fd = -1;
+    c->len = 0;
+}
+
+
+// Handles ONE complete packet. pkt points at its first byte, pkt_len is its full size.
+// Returns 0 to keep the client, -1 to drop it.
+int handle_packet(struct client *c, const unsigned char *pkt, int pkt_len){
+
+    // hex print
+    for(int i=0; i<pkt_len; i++){
+        printf("%02x ", pkt[i]);
+    }
+    printf("\n");
+
+    // type print
+    int type = pkt[0]>>4;
+    printf("Type=%d\n", type);
+
+    int start = 0;
+    int length = parse_length(pkt, pkt_len, &start);
+    printf("Lenght=%d\n", length);
+
+    if(type==1){
+
+        int result = check_connect(pkt, pkt_len, start);
+
+        if(result==-1){
+            printf("Protocol is not MQTT\n");
+            return -1;
+        }
+
+        if(result==-2){
+            printf("Invalid ID length.\n");
+            return -1;
+        }
+
+        printf("Protocol is MQTT\n");
+
+        // What version the broker is
+        int level = pkt[start+6];
+        printf("Level=%d\n",level);
+
+        //How much a client can stay allive with out saying anything
+        int keepalive = pkt[start+8] * 256 + pkt[start+9];
+        printf("Keep Alive=%d\n",keepalive);
+
+        // The length of name of the client
+        int id_length = pkt[start+10] * 256 + pkt[start+11];
+        printf("ID length=%d\n",id_length);
+
+        //Name of the clent
+        for(int i=0; i<id_length; i++){
+            printf("%c", pkt[start+12+i]);
+        }
+        printf("\n");
+
+        unsigned char connack[4] = {0x20, 0x02, 0x00, 0x00};
+        write(c->fd, connack, sizeof(connack));
+    }
+
+    return 0;
+}
+
+
+// A new client is waiting: accept everyone who is waiting and add them to the watch list.
+static void accept_clients(int listen_fd){
+    while(1){
+        int client_fd = accept(listen_fd, NULL, NULL);
+
+        if(client_fd == -1){
+            if(errno == EAGAIN || errno == EWOULDBLOCK){
+                return; // nobody else is waiting
+            }
+            perror("Failed to accept the new client");
+            return;
+        }
+
+        // find a free slot
+        struct client *c = NULL;
+        for(int i=0; i<MAX_CLIENTS; i++){
+            if(clients[i].in_use == 0){
+                c = &clients[i];
+                break;
+            }
+        }
+
+        if(c == NULL || set_nonblocking(client_fd) == -1){
+            printf("No room for client fd = %d\n", client_fd);
+            close(client_fd);
+            continue;
+        }
+
+        c->in_use = 1;
+        c->fd = client_fd;
+        c->len = 0;
+
+        // watch this client; when it's ready, epoll gives us back c
+        struct epoll_event ev;
+        ev.events = EPOLLIN;
+        ev.data.ptr = c;
+        if(epoll_ctl(epfd, EPOLL_CTL_ADD, client_fd, &ev) == -1){
+            perror("Failed to watch the new client");
+            close(client_fd);
+            c->in_use = 0;
+            continue;
+        }
+
+        printf("client fd = %d connected\n", client_fd);
+    }
+}
+
+
+// A client has bytes for us: read all of them into its buffer, then process it.
+static void read_client(struct client *c){
+    while(1){
+        int space = BUF_SIZE - c->len;
+
+        if(space == 0){
+            printf("Buffer full, packet too big\n");
+            close_client(c);
+            return;
+        }
+
+        ssize_t n = read(c->fd, c->buf + c->len, space);
+
+        if(n == -1){
+            if(errno == EAGAIN || errno == EWOULDBLOCK){
+                break; // read everything for now
+            }
+            perror("Failed to read from the cleint");
+            close_client(c);
+            return;
+        }
+
+        if(n == 0){
+            printf("Client disconnected\n");
+            close_client(c);
+            return;
+        }
+
+        c->len = c->len + n;
+    }
+
+    if(process_buffer(c) == -1){
+        close_client(c);
+    }
 }
 
 
@@ -34,7 +212,7 @@ int main(void){
     }
 
 
-    int on=1; 
+    int on=1;
 
     printf("socket fd = %d\n", fd);
     //Changeing the settings
@@ -58,7 +236,7 @@ int main(void){
 
     // Puts addr label on the fs socket
     int label=bind(fd, (struct sockaddr *)&addr, sizeof(addr));
-    
+
     if(label==-1){
         perror("Failed to label the socket");
         close(fd);
@@ -74,117 +252,66 @@ int main(void){
         return 1;
     }
 
-    
-    while(running == 1){
-    //accept clients 
-    int client_fd = accept(fd,NULL,NULL);
-
-    if(running==0&&client_fd==-1){
-        break;
-    }
-
-    if(client_fd == -1){
-        perror("Failed to accept the new client");
+    if(set_nonblocking(fd) == -1){
+        perror("Failed to make the server socket non-blocking");
         close(fd);
         return 1;
     }
-    
-    printf("client fd = %d\n", client_fd);
 
-    while(1){
+    // make the watch list and put the server socket on it
+    epfd = epoll_create1(0);
 
-    // reads what client has sent you smd prints it
-    unsigned char buf[1024];
-    ssize_t n= read(client_fd, buf, sizeof(buf));// returns how many bytes it read
-    if(n==-1){
-        perror("Failed to read from the cleint");
-
-        break;
+    if(epfd == -1){
+        perror("Failed to create epoll");
+        close(fd);
+        return 1;
     }
 
-    if(n==0){
-        printf("Client disconnected\n");
+    struct epoll_event ev;
+    ev.events = EPOLLIN;
+    ev.data.ptr = NULL; // NULL means "this is the server socket"
 
-        break;
-    }else{
-        // hex print
-        for(int i=0; i<n; i++){
-            printf("%02x ", buf[i]);
-        }
-         printf("\n");
+    if(epoll_ctl(epfd, EPOLL_CTL_ADD, fd, &ev) == -1){
+        perror("Failed to watch the server socket");
+        close(epfd);
+        close(fd);
+        return 1;
+    }
 
-         // type print
-         int type= buf[0]>>4;
-         printf("Type=%d\n", type);
+    struct epoll_event events[MAX_EVENTS];
 
-         //lenght print
-         int start = 0;
-         int length = parse_length(buf, n, &start);
+    while(running == 1){
 
-        if(length==-1){
+        // sleep until some sockets are ready (wake up every second to check Ctrl+C)
+        int ready = epoll_wait(epfd, events, MAX_EVENTS, 1000);
 
-            printf("Invalid Lenght\n");
+        if(ready == -1){
+            if(errno == EINTR){
+                continue; // Ctrl+C woke us up
+            }
+            perror("epoll_wait failed");
             break;
         }
 
-        printf("Lenght=%d\n",length);
+        for(int i=0; i<ready; i++){
+            struct client *c = events[i].data.ptr;
 
-        if(type==1){
-
-        int result = check_connect(buf, n, start);
-
-        if(result==-1){
-            printf("Protocol is not MQTT\n");
-            break;
+            if(c == NULL){
+                accept_clients(fd);
+            }else{
+                read_client(c);
+            }
         }
-
-        if(result==-2){
-            printf("Invalid ID length.\n");
-            break;
-        }
-
-        printf("Protocol is MQTT\n");
-
-        // What version the broker is
-        int level = buf[start+6];
-
-        printf("Level=%d\n",level);
-
-        //How much a client can stay allive with out saying anything
-        int keepalive = buf[start+8] * 256 + buf[start+9];
-
-        printf("Keep Alive=%d\n",keepalive);
-
-        // The length of name of the client
-        int id_length = buf[start+10] * 256 + buf[start+11];
-
-        printf("ID length=%d\n",id_length);
-
-        //Name of the clent
-        for( int i=0; i<id_length ; i++){
-
-            printf("%c", buf[start+12+i]);
-
-        }
-
-        printf("\n");
-    
-        unsigned char connack[4] = {0x20, 0x02, 0x00, 0x00};
-        
-
-        write(client_fd, connack, sizeof(connack));
     }
 
-
-     }
+    // close every client that is still connected
+    for(int i=0; i<MAX_CLIENTS; i++){
+        if(clients[i].in_use){
+            close_client(&clients[i]);
+        }
     }
- close(client_fd);
 
-}
-
-    
+    close(epfd);
     close(fd);
     return 0;
-
-
 }

@@ -1,5 +1,18 @@
 #include <stdio.h>
+#include <string.h>
 #include "parser.h"
+#include "buffer.h"
+
+// A fake handle_packet: it only counts how many packets it was given.
+static int handled = 0;
+
+int handle_packet(struct client *c, const unsigned char *pkt, int pkt_len){
+    (void)c;
+    (void)pkt;
+    (void)pkt_len;
+    handled++;
+    return 0;
+}
 
 int main(void){
     int start = 0;
@@ -66,7 +79,52 @@ int main(void){
         failed++;
     }
 
+    // Test 7: half a packet. It says 14 bytes, but only 8 have arrived.
+    static struct client c;
+    unsigned char test7[8] = {0x10, 0x0c, 0x00, 0x04, 0x4d, 0x51, 0x54, 0x54};
+
+    handled = 0;                  // no packets handled yet
+    memcpy(c.buf, test7, 8);      // put the bytes in the client's buffer
+    c.len = 8;                    // say how many there are
+
+    // keep the client, handle nothing, and keep all 8 bytes
+    if(process_buffer(&c) == 0 && handled == 0 && c.len == 8){
+        printf("Test 7 passed\n");
+    }else{
+        printf("Test 7 FAILED\n");
+        failed++;
+    }
+
+    unsigned char test8[4] = {0xc0, 0x00, 0xc0, 0x00};  // the letters
+
+    handled = 0;               // start counting from 0
+    memcpy(c.buf, test8, 4);   // put them in the mailbox
+    c.len = 4;                 // say how many bytes there are
+
+    // Test 8: two packets glued together
+    if(process_buffer(&c) == 0 && handled == 2 && c.len == 0){
+        printf("Test 8 passed\n");
+    }else{
+        printf("Test 8 FAILED\n");
+        failed++;
+    }
+
+    unsigned char test9[6] = {0xc0, 0x00, 0x10, 0x0c, 0x00, 0x04}; // the letters
+
+    handled = 0;               // start counting from 0
+    memcpy(c.buf, test9, 6);   // put them in the mailbox
+    c.len = 6;                 // say how many bytes there are
+
+    // Test 9: one and a half packets
+    if(process_buffer(&c) == 0 && handled == 1 && c.len == 4){
+        printf("Test 9 passed\n");
+    }else{
+        printf("Test 9 FAILED\n");
+        failed++;
+    }
 
 
     return failed == 0 ? 0 : 1;
 }
+
+
