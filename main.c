@@ -104,6 +104,40 @@ int handle_packet(struct client *c, const unsigned char *pkt, int pkt_len){
         write(c->fd, connack, sizeof(connack));
     }
 
+    if(type==8){
+    // too short to hold the packet ID and topic length
+    if(start + 4 > pkt_len){
+        printf("SUBSCRIBE packet too short.\n");
+        return -1;
+    }
+
+    // the client's number for this request
+    int packet_id = pkt[start+0] * 256 + pkt[start+1];
+    printf("Packet ID=%d\n", packet_id);
+
+    // how many letters the topic has
+    int topic_length = pkt[start+2] * 256 + pkt[start+3];
+    printf("Topic length=%d\n", topic_length); 
+    
+    // the topic would end past the end of the packet
+    if(start + 4 + topic_length + 1 > pkt_len){
+        printf("Invalid topic length.\n");
+        return -1;
+    }
+
+    // the topic's name
+    for(int i=0; i<topic_length; i++){
+        printf("%c", pkt[start+4+i]);
+    }
+    printf("\n");
+    
+    
+    }
+
+    
+
+   
+
     return 0;
 }
 
