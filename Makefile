@@ -1,11 +1,11 @@
 CC = gcc
 CFLAGS = -Wall -Wextra -g -fsanitize=address,undefined
 
-hello: main.c parser.c parser.h
-	$(CC) $(CFLAGS) main.c parser.c -o hello
+hello: main.c buffer.c parser.c buffer.h parser.h client.h
+	$(CC) $(CFLAGS) main.c buffer.c parser.c -o hello
 
-test: test.c parser.c parser.h
-	$(CC) $(CFLAGS) test.c parser.c -o test
+test: test.c buffer.c parser.c buffer.h parser.h client.h
+	$(CC) $(CFLAGS) test.c buffer.c parser.c -o test
 	./test
 
 clean:

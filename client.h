@@ -1,0 +1,16 @@
+#ifndef CLIENT_H
+#define CLIENT_H
+
+#define MAX_CLIENTS 1024   // how many clients can be connected at once
+#define BUF_SIZE    4096   // biggest packet we accept from one client
+
+// Everything the broker knows about one connected client.
+// All clients live in one fixed array, so there is no malloc per client.
+struct client {
+    int in_use;                  // 1 = this slot holds a client, 0 = free
+    int fd;                      // the client's socket
+    unsigned char buf[BUF_SIZE]; // bytes received but not handled yet
+    int len;                     // how many bytes are in buf
+};
+
+#endif
