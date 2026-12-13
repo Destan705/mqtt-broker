@@ -144,7 +144,40 @@ int handle_packet(struct client *c, const unsigned char *pkt, int pkt_len){
 
     // send it to the client
     write(c->fd, suback, sizeof(suback));
-    
+    }
+        if(type==3){
+    // too short to hold the topic length
+    if(start + 2 > pkt_len){
+        printf("PUBLISH packet too short.\n");
+        return -1;
+    }
+
+    // how many letters the topic has
+    int topic_length = pkt[start+0] * 256 + pkt[start+1];
+    printf("Topic length=%d\n", topic_length);
+
+    // the topic would end past the end of the packet
+    if(start + 2 + topic_length > pkt_len){
+        printf("Invalid topic length.\n");
+        return -1;
+    }
+
+    // the topic's name
+    for(int i=0; i<topic_length; i++){
+        printf("%c", pkt[start + 2 + i]);
+    }
+    printf("\n");
+
+    // where the message starts, and how long it is
+    int msg_start = start + 2 + topic_length;
+    int msg_length = pkt_len - msg_start;
+
+    // the message
+    for(int i=0; i<msg_length; i++){
+        printf("%c", pkt[msg_start + i]);
+    }
+    printf("\n");
+
     }
 
     
@@ -227,6 +260,7 @@ static void read_client(struct client *c){
 
         if(n == 0){
             printf("Client disconnected\n");
+            process_buffer(c); // handle what it sent before hanging up
             close_client(c);
             return;
         }
