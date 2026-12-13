@@ -185,7 +185,8 @@ int handle_packet(struct client *c, const unsigned char *pkt, int pkt_len){
             // same length and same letters = this client wants it
             if((int)strlen(subs[i].topic) == topic_length &&
                memcmp(subs[i].topic, pkt + start + 2, topic_length) == 0){
-                printf("Send to client fd = %d\n", subs[i].c->fd);
+                // pass the same packet on to this subscriber
+                write(subs[i].c->fd, pkt, pkt_len);
             }
 
         }
