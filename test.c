@@ -2,6 +2,7 @@
 #include <string.h>
 #include "parser.h"
 #include "buffer.h"
+#include "subs.h"
 
 // A fake handle_packet: it only counts how many packets it was given.
 static int handled = 0;
@@ -123,8 +124,45 @@ int main(void){
         failed++;
     }
 
+        // Test 10: a subscription gets saved in the first mailbox
+    unsigned char topic10[4] = {'t', 'e', 's', 't'};
+
+    if(add_subscription(&c, topic10, 4) == 0 &&
+       subs[0].in_use == 1 &&
+       strcmp(subs[0].topic, "test") == 0){
+        printf("Test 10 passed\n");
+    }else{
+        printf("Test 10 FAILED\n");
+        failed++;
+    }
+
+        // Test 11: a topic too long for a mailbox is refused
+    unsigned char topic11[256];
+    memset(topic11, 'A', 256);    // 256 letter A's
+
+    if(add_subscription(&c, topic11, 256) == -1 &&
+       subs[1].in_use == 0){
+        printf("Test 11 passed\n");
+    }else{
+        printf("Test 11 FAILED\n");
+        failed++;
+    }
+
+        // Test 12: when every mailbox is taken, the next one is refused
+    for(int i=1; i<MAX_SUBS; i++){          // mailbox 0 is already taken by test 10
+        add_subscription(&c, topic10, 4);
+    }
+
+    if(add_subscription(&c, topic10, 4) == -1){
+        printf("Test 12 passed\n");
+    }else{
+        printf("Test 12 FAILED\n");
+        failed++;
+    }
 
     return failed == 0 ? 0 : 1;
+
+    
 }
 
 
