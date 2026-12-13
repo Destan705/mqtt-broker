@@ -178,10 +178,19 @@ int handle_packet(struct client *c, const unsigned char *pkt, int pkt_len){
     }
     printf("\n");
 
+    // look at every mailbox
+    for(int i=0; i<MAX_SUBS; i++){
+        if(subs[i].in_use == 1){
+
+            // same length and same letters = this client wants it
+            if((int)strlen(subs[i].topic) == topic_length &&
+               memcmp(subs[i].topic, pkt + start + 2, topic_length) == 0){
+                printf("Send to client fd = %d\n", subs[i].c->fd);
+            }
+
+        }
     }
-
-    
-
+    }
    
 
     return 0;
