@@ -1,0 +1,23 @@
+#ifndef SUBS_H
+#define SUBS_H
+
+#include "client.h"
+
+#define MAX_SUBS 4096   // how many subscriptions the broker can remember
+#define MAX_TOPIC 256   // longest topic we accept, including the '\0' at the end
+
+// One line of the list: "this client wants this topic".
+struct subscription {
+    int in_use;             // 0 = free slot, 1 = taken
+    struct client *c;       // who wants it
+    char topic[MAX_TOPIC];  // what they want
+};
+
+// The whole list. Free slots have in_use = 0.
+extern struct subscription subs[MAX_SUBS];
+
+// Remembers that client c wants this topic. topic is topic_length letters, with no '\0'.
+// Returns 0 if it was saved, -1 if it wasn't (topic too long or list full).
+int add_subscription(struct client *c, const unsigned char *topic, int topic_length);
+
+#endif

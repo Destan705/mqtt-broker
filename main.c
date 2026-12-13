@@ -10,6 +10,7 @@
 #include "parser.h"
 #include "client.h"
 #include "buffer.h"
+#include "subs.h"
 
 #define MAX_EVENTS 64   // how many ready sockets epoll_wait can hand back at once
 
@@ -131,6 +132,18 @@ int handle_packet(struct client *c, const unsigned char *pkt, int pkt_len){
     }
     printf("\n");
     
+    // remember that this client wants this topic
+    if(add_subscription(c, pkt + start + 4, topic_length) == -1){
+        printf("Could not save the subscription.\n");
+        return -1;
+    }
+    printf("Subscription saved.\n");
+
+    // the "got it!" reply: SUBACK, 3 bytes follow, same packet ID, QoS 0
+    unsigned char suback[5] = {0x90, 0x03, pkt[start+0], pkt[start+1], 0x00};
+
+    // send it to the client
+    write(c->fd, suback, sizeof(suback));
     
     }
 
