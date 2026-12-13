@@ -192,6 +192,19 @@ int handle_packet(struct client *c, const unsigned char *pkt, int pkt_len){
         }
     }
     }
+
+    // the client checks we're still here
+    if(type==12){
+        // "yes, I'm here!"
+        unsigned char pingresp[2] = {0xD0, 0x00};
+        write(c->fd, pingresp, sizeof(pingresp));
+    }
+
+    // the client says goodbye
+    if(type==14){
+        printf("Client said goodbye.\n");
+        return -1;
+    }
    
 
     return 0;
