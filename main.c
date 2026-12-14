@@ -304,6 +304,27 @@ static void read_client(struct client *c){
     }
 }
 
+// Drops every client that has been quiet for longer than 1.5 × its keep-alive.
+static void drop_silent_clients(void){
+    time_t now = time(NULL);   // the clock right now
+
+    for(int i=0; i<MAX_CLIENTS; i++){
+        struct client *c = &clients[i];
+
+        // skip free slots, and clients with no time limit (keep-alive 0)
+        if(c->in_use == 0 || c->keepalive == 0){
+            continue;
+        }
+
+        long quiet = now - c->last_seen;   // seconds since we last heard from it
+
+        // quiet for longer than 1.5 × its keep-alive
+        if(quiet > c->keepalive * 3 / 2){
+            printf("client fd = %d went silent\n", c->fd);
+            close_client(c);
+        }
+    }
+}
 
 int main(void){
 
@@ -411,9 +432,12 @@ int main(void){
             if(c == NULL){
                 accept_clients(fd);
             }else{
-                read_client(c);
+              read_client(c); 
             }
-        }
+        } 
+        
+        // drop clients that went silent
+        drop_silent_clients();
     }
 
     // close every client that is still connected
