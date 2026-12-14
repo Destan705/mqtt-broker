@@ -1,6 +1,8 @@
 #ifndef CLIENT_H
 #define CLIENT_H
 
+#include <time.h>
+
 #define MAX_CLIENTS 1024   // how many clients can be connected at once
 #define BUF_SIZE    4096   // biggest packet we accept from one client
 
@@ -11,6 +13,8 @@ struct client {
     int fd;                      // the client's socket
     unsigned char buf[BUF_SIZE]; // bytes received but not handled yet
     int len;                     // how many bytes are in buf
+    time_t last_seen;            // when we last heard from this client
+    int keepalive;               // seconds it may stay quiet (from CONNECT), 0 = forever
 };
 
 #endif

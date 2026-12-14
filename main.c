@@ -90,6 +90,7 @@ int handle_packet(struct client *c, const unsigned char *pkt, int pkt_len){
         //How much a client can stay allive with out saying anything
         int keepalive = pkt[start+8] * 256 + pkt[start+9];
         printf("Keep Alive=%d\n",keepalive);
+        c->keepalive = keepalive;
 
         // The length of name of the client
         int id_length = pkt[start+10] * 256 + pkt[start+11];
@@ -243,6 +244,9 @@ static void accept_clients(int listen_fd){
         c->fd = client_fd;
         c->len = 0;
 
+        c->last_seen = time(NULL);   // it just arrived
+        c->keepalive = 0;            // no limit until its CONNECT tells us
+
         // watch this client; when it's ready, epoll gives us back c
         struct epoll_event ev;
         ev.events = EPOLLIN;
@@ -289,6 +293,10 @@ static void read_client(struct client *c){
         }
 
         c->len = c->len + n;
+        
+        // we just heard from this client
+        c->last_seen = time(NULL);
+
     }
 
     if(process_buffer(c) == -1){
