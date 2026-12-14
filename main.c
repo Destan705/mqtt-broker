@@ -41,6 +41,7 @@ static int set_nonblocking(int fd){
 // The one way a client leaves: stop watching it, close it, free its slot.
 static void close_client(struct client *c){
     printf("client fd = %d closed\n", c->fd);
+    remove_subscriptions(c);
     epoll_ctl(epfd, EPOLL_CTL_DEL, c->fd, NULL);
     close(c->fd);
     c->in_use = 0;

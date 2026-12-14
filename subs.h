@@ -20,4 +20,7 @@ extern struct subscription subs[MAX_SUBS];
 // Returns 0 if it was saved, -1 if it wasn't (topic too long or list full).
 int add_subscription(struct client *c, const unsigned char *topic, int topic_length);
 
+// Forgets every topic client c wanted. Call it when the client leaves.
+void remove_subscriptions(struct client *c);
+
 #endif

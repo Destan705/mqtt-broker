@@ -30,3 +30,13 @@ int add_subscription(struct client *c, const unsigned char *topic, int topic_len
 
     return -1;
 }
+
+void remove_subscriptions(struct client *c){
+    for(int i=0; i<MAX_SUBS; i++){
+
+        // taken, and belongs to the client that left
+        if(subs[i].in_use == 1 && subs[i].c == c){
+            subs[i].in_use = 0;   // empty it
+        }
+    }
+}
