@@ -1,11 +1,15 @@
 CC = gcc
-CFLAGS = -Wall -Wextra -g -fsanitize=address,undefined
+CFLAGS = -Wall -Wextra -g -fsanitize=address,undefined -Isrc
 
-hello: main.c buffer.c parser.c subs.c buffer.h parser.h client.h subs.h
-	$(CC) $(CFLAGS) main.c buffer.c parser.c subs.c -o hello
+# Every broker file except main.c. The tests use these too.
+SRC = src/buffer.c src/parser.c src/subs.c src/tree.c
+HDR = $(wildcard src/*.h)
 
-test: test.c buffer.c parser.c subs.c buffer.h parser.h client.h subs.h
-	$(CC) $(CFLAGS) test.c buffer.c parser.c subs.c -o test
+hello: src/main.c $(SRC) $(HDR)
+	$(CC) $(CFLAGS) src/main.c $(SRC) -o hello
+
+test: tests/test.c $(SRC) $(HDR)
+	$(CC) $(CFLAGS) tests/test.c $(SRC) -o test
 	./test
 
 clean:

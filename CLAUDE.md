@@ -9,6 +9,7 @@ The plan, ticket by ticket, is in `docs/roadmap.md`. Tickets live in Jira projec
 
 ## Build and run
 
+- Layout: the broker is in `src/`, the unit tests in `tests/`, notes and plans in `docs/`. Run `make` from the top folder.
 - Build and run inside the Docker image (`Dockerfile`), not on macOS. The broker uses Linux-only APIs such as `epoll`.
   ```bash
   docker run -it --rm -v "$PWD":/broker mqtt-dev bash
