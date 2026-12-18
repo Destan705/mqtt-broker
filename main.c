@@ -107,9 +107,9 @@ int handle_packet(struct client *c, const unsigned char *pkt, int pkt_len){
         write(c->fd, connack, sizeof(connack));
     }
 
-    if(type==8){
-    // too short to hold the packet ID and topic length
-    if(start + 4 > pkt_len){
+       if(type==8){
+    // too short to hold the packet ID
+    if(start + 2 > pkt_len){
         printf("SUBSCRIBE packet too short.\n");
         return -1;
     }
@@ -118,35 +118,70 @@ int handle_packet(struct client *c, const unsigned char *pkt, int pkt_len){
     int packet_id = pkt[start+0] * 256 + pkt[start+1];
     printf("Packet ID=%d\n", packet_id);
 
-    // how many letters the topic has
-    int topic_length = pkt[start+2] * 256 + pkt[start+3];
-    printf("Topic length=%d\n", topic_length); 
-    
-    // the topic would end past the end of the packet
-    if(start + 4 + topic_length + 1 > pkt_len){
-        printf("Invalid topic length.\n");
+        int pos = start + 2;   // bookmark: where the next pair starts
+    int count = 0;         // how many topics we've read
+
+    while(pos < pkt_len){
+        // more topics than the SUBACK has room for
+        if(count == 100){
+            printf("Too many topics in one SUBSCRIBE.\n");
+            return -1;
+        }
+
+        // too short to hold this pair's length
+        if(pos + 2 > pkt_len){
+            printf("SUBSCRIBE packet too short.\n");
+            return -1;
+        }
+
+        // how many letters this topic has
+        int topic_length = pkt[pos] * 256 + pkt[pos+1];
+        printf("Topic length=%d\n", topic_length);
+
+        // the topic and its QoS byte would end past the end of the packet
+        if(pos + 2 + topic_length + 1 > pkt_len){
+            printf("Invalid topic length.\n");
+            return -1;
+        }
+
+        // the topic's name
+        for(int i=0; i<topic_length; i++){
+            printf("%c", pkt[pos + 2 + i]);
+        }
+        printf("\n");
+
+        // remember that this client wants this topic
+        if(add_subscription(c, pkt + pos + 2, topic_length) == -1){
+            printf("Could not save the subscription.\n");
+            return -1;
+        }
+        printf("Subscription saved.\n");
+        count = count + 1;   // one more topic
+
+        // jump the bookmark past this pair: length (2) + topic + QoS (1)
+        pos = pos + 2 + topic_length + 1;
+    }
+
+    // a SUBSCRIBE must ask for at least one topic
+    if(count == 0){
+        printf("SUBSCRIBE with no topics.\n");
         return -1;
     }
 
-    // the topic's name
-    for(int i=0; i<topic_length; i++){
-        printf("%c", pkt[start+4+i]);
+    // the "got it!" reply: one QoS 0 code per topic
+    unsigned char suback[4 + 100];        // room for up to 100 topics
+    suback[0] = 0x90;                     // SUBACK
+    suback[1] = 2 + count;                // bytes that follow: packet ID + one code per topic
+    suback[2] = pkt[start+0];             // same packet ID
+    suback[3] = pkt[start+1];
+    for(int i=0; i<count; i++){
+        suback[4 + i] = 0x00;             // QoS 0 for each topic
     }
-    printf("\n");
-    
-    // remember that this client wants this topic
-    if(add_subscription(c, pkt + start + 4, topic_length) == -1){
-        printf("Could not save the subscription.\n");
-        return -1;
-    }
-    printf("Subscription saved.\n");
-
-    // the "got it!" reply: SUBACK, 3 bytes follow, same packet ID, QoS 0
-    unsigned char suback[5] = {0x90, 0x03, pkt[start+0], pkt[start+1], 0x00};
 
     // send it to the client
-    write(c->fd, suback, sizeof(suback));
+    write(c->fd, suback, 4 + count);
     }
+
         if(type==3){
     // too short to hold the topic length
     if(start + 2 > pkt_len){
