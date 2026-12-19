@@ -11,6 +11,7 @@
 #include "client.h"
 #include "buffer.h"
 #include "subs.h"
+#include "tree.h"
 
 #define MAX_EVENTS 64   // how many ready sockets epoll_wait can hand back at once
 
@@ -215,13 +216,15 @@ int handle_packet(struct client *c, const unsigned char *pkt, int pkt_len){
     }
     printf("\n");
 
+    // the room where this topic's subscribers wait
+    int room = find_path(pkt + start + 2, topic_length);
+
     // look at every mailbox
     for(int i=0; i<MAX_SUBS; i++){
         if(subs[i].in_use == 1){
 
-            // same length and same letters = this client wants it
-            if((int)strlen(subs[i].topic) == topic_length &&
-               memcmp(subs[i].topic, pkt + start + 2, topic_length) == 0){
+            // this client waits in that room
+            if(subs[i].room == room){
                 // pass the same packet on to this subscriber
                 write(subs[i].c->fd, pkt, pkt_len);
             }

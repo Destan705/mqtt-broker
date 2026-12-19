@@ -37,4 +37,8 @@ int add_child(int parent, const unsigned char *name, int name_len);
 // Returns the last room, where the subscriber waits, or 0 if a room could not be built.
 int add_path(const unsigned char *topic, int topic_length);
 
+// Walks down a whole topic like add_path, but never builds anything.
+// Returns the last room, or 0 if a room on the way does not exist.
+int find_path(const unsigned char *topic, int topic_length);
+
 #endif

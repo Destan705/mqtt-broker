@@ -87,12 +87,41 @@ int add_path(const unsigned char *topic, int topic_length){
             child = add_child(room, topic + from, name_len);
         }
 
+        if(child == 0){
+            return 0;
+        }
+
         // still no room? it couldn't be built
         if(child == 0){
             return 0;
         }
 
         // Step 3: go into that room, and move on to the next level
+        room = child;
+        from = end + 1;   // the next level starts after the '/'
+    }
+
+    return room;
+}
+
+
+int find_path(const unsigned char *topic, int topic_length){
+
+    int room = 0;   // we start at the front door (the root)
+    int from = 0;   // where the current level starts in the topic
+
+    while(from <= topic_length){
+
+        int end = level_end(topic, topic_length, from);
+        int name_len = end - from;
+
+        int child = find_child(room, topic + from, name_len);
+
+        // the room isn't there: nobody is waiting for this topic
+        if(child == 0){
+            return 0;
+        }
+
         room = child;
         from = end + 1;   // the next level starts after the '/'
     }
