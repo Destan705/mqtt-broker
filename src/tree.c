@@ -37,3 +37,33 @@ int find_child(int parent, const unsigned char *name, int name_len){
 
     return 0;   // no room with that name
 }
+
+
+int add_child(int parent, const unsigned char *name, int name_len){
+
+     // Step 1: refuse a name that doesn't fit
+    if(name_len > MAX_LEVEL){
+        return 0;
+    }
+
+    // Step 2: find a free slot (start at 1, because 0 is the root)
+    for(int i=1; i<MAX_NODES; i++){
+        if(nodes[i].in_use == 0){
+
+            // Step 3: fill in the new room
+            nodes[i].in_use = 1;
+            memcpy(nodes[i].name, name, name_len);
+            nodes[i].name_len = name_len;
+            nodes[i].first_child = 0;
+
+            // Step 4: put it at the front of the hallway
+            nodes[i].next_sibling = nodes[parent].first_child;
+            nodes[parent].first_child = i;
+
+            return i;   // the new room's number
+        }
+    }
+
+
+    return 0;   // the tree is full
+}

@@ -29,4 +29,8 @@ int level_end(const unsigned char *topic, int topic_length, int from);
 // Returns its position in nodes[], or 0 if there is no such room.
 int find_child(int parent, const unsigned char *name, int name_len);
 
+// Builds a new room called `name` inside room `parent`.
+// Returns its position in nodes[], or 0 if the name is too long or the tree is full.
+int add_child(int parent, const unsigned char *name, int name_len);
+
 #endif
