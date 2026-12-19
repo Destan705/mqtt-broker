@@ -11,6 +11,7 @@ struct subscription {
     int in_use;             // 0 = free slot, 1 = taken
     struct client *c;       // who wants it
     char topic[MAX_TOPIC];  // what they want
+    int room;               // the room in the topic tree where they wait
 };
 
 // The whole list. Free slots have in_use = 0.

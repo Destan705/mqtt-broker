@@ -1,5 +1,6 @@
 #include <string.h>
 #include "subs.h"
+#include "tree.h"
 
 struct subscription subs[MAX_SUBS];
 
@@ -13,6 +14,13 @@ int add_subscription(struct client *c, const unsigned char *topic, int topic_len
         return -1;
     }
 
+    // walk to the topic's room, building any that are missing
+    int room = add_path(topic, topic_length);
+
+    if(room == 0){
+        return -1;   // the room couldn't be built
+    }
+
     for(int i=0; i<MAX_SUBS; i++){
     if(subs[i].in_use == 0){
 
@@ -20,6 +28,7 @@ int add_subscription(struct client *c, const unsigned char *topic, int topic_len
         subs[i].c = c;
         memcpy(subs[i].topic, topic, topic_length);
         subs[i].topic[topic_length] = '\0';
+        subs[i].room = room;
         return 0;   // saved, stop looking
 
         }
