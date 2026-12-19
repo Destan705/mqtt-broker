@@ -67,3 +67,35 @@ int add_child(int parent, const unsigned char *name, int name_len){
 
     return 0;   // the tree is full
 }
+
+
+int add_path(const unsigned char *topic, int topic_length){
+
+    int room = 0;   // we start at the front door (the root)
+    int from = 0;   // where the current level starts in the topic
+
+    while(from <= topic_length){
+
+        // Step 1: where does this level end, and how long is its name?
+        int end = level_end(topic, topic_length, from);
+        int name_len = end - from;
+
+        // Step 2: find the room, or build it if it's missing
+        int child = find_child(room, topic + from, name_len);
+
+        if(child == 0){
+            child = add_child(room, topic + from, name_len);
+        }
+
+        // still no room? it couldn't be built
+        if(child == 0){
+            return 0;
+        }
+
+        // Step 3: go into that room, and move on to the next level
+        room = child;
+        from = end + 1;   // the next level starts after the '/'
+    }
+
+    return room;
+}

@@ -33,4 +33,8 @@ int find_child(int parent, const unsigned char *name, int name_len);
 // Returns its position in nodes[], or 0 if the name is too long or the tree is full.
 int add_child(int parent, const unsigned char *name, int name_len);
 
+// Walks down a whole topic from the root, building any room that is missing.
+// Returns the last room, where the subscriber waits, or 0 if a room could not be built.
+int add_path(const unsigned char *topic, int topic_length);
+
 #endif
