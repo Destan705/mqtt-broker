@@ -14,6 +14,8 @@ struct node {
     int name_len;             // how many letters the name has
     int first_child;          // the first room inside this one, 0 = none
     int next_sibling;         // the next room next to this one (same parent), 0 = none
+    int parent;               // the room this one is inside
+    int waiting;              // how many subscribers wait in this room
 };
 
 // The whole tree. nodes[0] is the root.
@@ -40,5 +42,9 @@ int add_path(const unsigned char *topic, int topic_length);
 // Walks down a whole topic like add_path, but never builds anything.
 // Returns the last room, or 0 if a room on the way does not exist.
 int find_path(const unsigned char *topic, int topic_length);
+
+// Removes a room if it is empty (nobody waiting, no rooms inside), then does the
+// same for the room it was in, and so on up towards the root.
+void release_room(int room);
 
 #endif

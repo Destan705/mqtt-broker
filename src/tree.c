@@ -55,6 +55,8 @@ int add_child(int parent, const unsigned char *name, int name_len){
             memcpy(nodes[i].name, name, name_len);
             nodes[i].name_len = name_len;
             nodes[i].first_child = 0;
+            nodes[i].parent = parent;
+            nodes[i].waiting = 0;
 
             // Step 4: put it at the front of the hallway
             nodes[i].next_sibling = nodes[parent].first_child;
@@ -127,4 +129,30 @@ int find_path(const unsigned char *topic, int topic_length){
     }
 
     return room;
+}
+
+
+// Takes a room out of its parent's hallway and frees its slot.
+static void unhook(int room){
+    int *link = &nodes[nodes[room].parent].first_child;
+
+    // walk the hallway until we reach the note that points to this room
+    while(*link != room){
+        link = &nodes[*link].next_sibling;
+    }
+
+    *link = nodes[room].next_sibling;   // skip over this room
+    nodes[room].in_use = 0;
+}
+
+
+void release_room(int room){
+
+    // keep going while this room is empty (and isn't the root)
+    while(room != 0 && nodes[room].waiting == 0 && nodes[room].first_child == 0){
+
+        int parent = nodes[room].parent;   // remember which room it was in
+        unhook(room);                      // remove it
+        room = parent;                     // now check that one
+    }
 }
