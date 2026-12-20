@@ -47,4 +47,9 @@ int find_path(const unsigned char *topic, int topic_length);
 // same for the room it was in, and so on up towards the root.
 void release_room(int room);
 
+// Finds every room whose subscribers should get a message on this topic,
+// counting '+' rooms as matching any name at their level.
+// Writes the room numbers into out (room for max of them) and returns how many.
+int match_rooms(const unsigned char *topic, int topic_length, int *out, int max);
+
 #endif

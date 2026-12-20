@@ -156,3 +156,69 @@ void release_room(int room){
         room = parent;                     // now check that one
     }
 }
+
+
+// What match_rooms is looking for, so walk() doesn't need 7 inputs.
+static const unsigned char *m_topic;   // the message's topic
+static int m_len;                      // its length
+static int *m_out;                     // where to write matching rooms
+static int m_count;                    // how many we've written
+static int m_max;                      // how many fit
+
+// A matching room: write it down (if there's space).
+static void save(int room){
+    if(m_count < m_max){
+        m_out[m_count] = room;
+        m_count = m_count + 1;
+    }
+}
+
+static void walk(int room, int from);
+
+// We went through a door into `child`, and the level we matched ended at `end`.
+static void step(int child, int end){
+
+    // Step 2: was that the last level? then save it, else keep walking
+
+        if(end == m_len){
+        save(child);              // last level: the people here get the message
+    }else{
+        walk(child, end + 1);     // more levels: keep walking from inside this room
+    }
+
+}
+
+// Standing in `room`, matching the level that starts at `from`.
+static void walk(int room, int from){
+    int end = level_end(m_topic, m_len, from);
+    int name_len = end - from;
+
+    // Step 1: door 1, the exact name
+        // Step 1: door 1, the exact name
+    int child = find_child(room, m_topic + from, name_len);
+    if(child != 0){
+        step(child, end);
+    }
+
+    // Step 1: door 2, the '+' room
+    int plus = find_child(room, (const unsigned char *)"+", 1);
+    if(plus != 0){
+        step(plus, end);
+    }
+
+
+    // Step 1: door 2, the '+' room
+
+}
+
+
+int match_rooms(const unsigned char *topic, int topic_length, int *out, int max){
+    m_topic = topic;
+    m_len = topic_length;
+    m_out = out;
+    m_count = 0;
+    m_max = max;
+
+    walk(0, 0);   // start at the front door, at the first level
+    return m_count;
+}

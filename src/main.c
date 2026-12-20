@@ -216,17 +216,20 @@ int handle_packet(struct client *c, const unsigned char *pkt, int pkt_len){
     }
     printf("\n");
 
-    // the room where this topic's subscribers wait
-    int room = find_path(pkt + start + 2, topic_length);
+    // every room whose subscribers should get this message
+    static int rooms[MAX_NODES];
+    int n = match_rooms(pkt + start + 2, topic_length, rooms, MAX_NODES);
 
     // look at every mailbox
     for(int i=0; i<MAX_SUBS; i++){
         if(subs[i].in_use == 1){
 
-            // this client waits in that room
-            if(subs[i].room == room){
-                // pass the same packet on to this subscriber
-                write(subs[i].c->fd, pkt, pkt_len);
+            // this client waits in one of those rooms
+            for(int k=0; k<n; k++){
+                if(subs[i].room == rooms[k]){
+                    // pass the same packet on to this subscriber
+                    write(subs[i].c->fd, pkt, pkt_len);
+                }
             }
 
         }
