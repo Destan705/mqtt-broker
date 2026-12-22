@@ -24,4 +24,7 @@ int add_subscription(struct client *c, const unsigned char *topic, int topic_len
 // Forgets every topic client c wanted. Call it when the client leaves.
 void remove_subscriptions(struct client *c);
 
+// Forgets one topic of client c (UNSUBSCRIBE). The client's other topics stay.
+void remove_subscription(struct client *c, const unsigned char *topic, int topic_length);
+
 #endif

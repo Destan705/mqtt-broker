@@ -252,6 +252,52 @@ int handle_packet(struct client *c, const unsigned char *pkt, int pkt_len){
     }
     }
 
+    // the client doesn't want some topics anymore
+    if(type==10){
+        // too short to hold the packet ID
+        if(start + 2 > pkt_len){
+            printf("UNSUBSCRIBE packet too short.\n");
+            return -1;
+        }
+
+        int pos = start + 2;   // bookmark: where the next topic starts
+
+        // an UNSUBSCRIBE must name at least one topic
+        if(pos == pkt_len){
+            printf("UNSUBSCRIBE with no topics.\n");
+            return -1;
+        }
+
+        while(pos < pkt_len){
+            // too short to hold this topic's length
+            if(pos + 2 > pkt_len){
+                printf("UNSUBSCRIBE packet too short.\n");
+                return -1;
+            }
+
+            int topic_length = pkt[pos] * 256 + pkt[pos+1];
+
+            // the topic would end past the end of the packet
+            if(pos + 2 + topic_length > pkt_len){
+                printf("Invalid topic length.\n");
+                return -1;
+            }
+
+            remove_subscription(c, pkt + pos + 2, topic_length);
+            printf("Subscription removed.\n");
+
+            pos = pos + 2 + topic_length;     // length (2) + topic, no QoS byte
+        }
+
+        // the "you're off the list" reply
+        unsigned char unsuback[4];
+        unsuback[0] = 0xB0;              // UNSUBACK
+        unsuback[1] = 2;                 // bytes that follow: the packet ID
+        unsuback[2] = pkt[start+0];      // same packet ID
+        unsuback[3] = pkt[start+1];
+        write(c->fd, unsuback, sizeof(unsuback));
+    }
+
     // the client checks we're still here
     if(type==12){
         // "yes, I'm here!"
