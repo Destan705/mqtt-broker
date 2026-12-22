@@ -201,6 +201,35 @@ int main(void){
         failed++;
     }
 
+        // Test 16: '+' must be a whole level on its own
+    const unsigned char *good16 = (const unsigned char *)"okul/+/sicaklik";
+    const unsigned char *bad16 = (const unsigned char *)"okul/sin+f";
+
+    if(valid_filter(good16, 15) == 1 &&
+       valid_filter(bad16, 10) == 0 &&
+       valid_filter(good16, 0) == 0){
+        printf("Test 16 passed\n");
+    }else{
+        printf("Test 16 FAILED\n");
+        failed++;
+    }
+
+        // Test 17: a client's nodes are removed when it leaves
+    const unsigned char *topic17 = (const unsigned char *)"ev/salon";
+
+    add_subscription(&c, topic17, 8);          // the client subscribes
+    int before = find_path(topic17, 8);        // look for the node
+
+    remove_subscriptions(&c);                  // the client leaves
+    int after = find_path(topic17, 8);         // look again
+
+    if(before != 0 && after == 0){             // it was there, and now it's gone
+        printf("Test 17 passed\n");
+    }else{
+        printf("Test 17 FAILED\n");
+        failed++;
+    }
+
     return failed == 0 ? 0 : 1;
 }
 

@@ -218,6 +218,11 @@ int match_nodes(const unsigned char *topic, int topic_length, int *out, int max)
 
 int valid_filter(const unsigned char *topic, int topic_length){
 
+        // a topic needs at least one character
+    if(topic_length == 0){
+        return 0;
+    }
+
     for(int i=0; i<topic_length; i++){
         if(topic[i] == '+'){
 
