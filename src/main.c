@@ -151,6 +151,12 @@ int handle_packet(struct client *c, const unsigned char *pkt, int pkt_len){
         }
         printf("\n");
 
+        // a '+' that isn't a whole level breaks the rules
+        if(valid_filter(pkt + pos + 2, topic_length) == 0){
+            printf("Broken filter.\n");
+            return -1;
+        }
+
         // remember that this client wants this topic
         if(add_subscription(c, pkt + pos + 2, topic_length) == -1){
             printf("Could not save the subscription.\n");
@@ -216,17 +222,17 @@ int handle_packet(struct client *c, const unsigned char *pkt, int pkt_len){
     }
     printf("\n");
 
-    // every room whose subscribers should get this message
-    static int rooms[MAX_NODES];
-    int n = match_rooms(pkt + start + 2, topic_length, rooms, MAX_NODES);
+    // every node whose subscribers should get this message
+    static int node_nums[MAX_NODES];
+    int n = match_nodes(pkt + start + 2, topic_length, node_nums, MAX_NODES);
 
     // look at every mailbox
     for(int i=0; i<MAX_SUBS; i++){
         if(subs[i].in_use == 1){
 
-            // this client waits in one of those rooms
+            // this client waits in one of those nodes
             for(int k=0; k<n; k++){
-                if(subs[i].room == rooms[k]){
+                if(subs[i].node_num == node_nums[k]){
                     // pass the same packet on to this subscriber
                     write(subs[i].c->fd, pkt, pkt_len);
                 }

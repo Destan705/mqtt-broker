@@ -14,11 +14,11 @@ int add_subscription(struct client *c, const unsigned char *topic, int topic_len
         return -1;
     }
 
-    // walk to the topic's room, building any that are missing
-    int room = add_path(topic, topic_length);
+    // walk to the topic's node, building any that are missing
+    int node_num = add_path(topic, topic_length);
 
-    if(room == 0){
-        return -1;   // the room couldn't be built
+    if(node_num == 0){
+        return -1;   // the node couldn't be built
     }
 
     for(int i=0; i<MAX_SUBS; i++){
@@ -28,8 +28,8 @@ int add_subscription(struct client *c, const unsigned char *topic, int topic_len
         subs[i].c = c;
         memcpy(subs[i].topic, topic, topic_length);
         subs[i].topic[topic_length] = '\0';
-        subs[i].room = room;
-        nodes[room].waiting = nodes[room].waiting + 1;   // one more person here
+        subs[i].node_num = node_num;
+        nodes[node_num].waiting = nodes[node_num].waiting + 1;   // one more person here
         return 0;   // saved, stop looking
 
         }
@@ -38,6 +38,7 @@ int add_subscription(struct client *c, const unsigned char *topic, int topic_len
 
     // Step 2: save the client and the topic in it
 
+    release_node(node_num);   // no free mailbox: take back the nodes we built
     return -1;
 }
 
@@ -47,8 +48,8 @@ void remove_subscriptions(struct client *c){
         // taken, and belongs to the client that left
         if(subs[i].in_use == 1 && subs[i].c == c){
             subs[i].in_use = 0;   // empty it
-                        nodes[subs[i].room].waiting = nodes[subs[i].room].waiting - 1;   // one less
-            release_room(subs[i].room);   // remove the room if it's empty now
+                        nodes[subs[i].node_num].waiting = nodes[subs[i].node_num].waiting - 1;   // one less
+            release_node(subs[i].node_num);   // remove the node if it's empty now
         }
     }
 }

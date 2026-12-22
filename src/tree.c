@@ -19,9 +19,9 @@ int level_end(const unsigned char *topic, int topic_length, int from){
 
 int find_child(int parent, const unsigned char *name, int name_len){
 
-    int child = nodes[parent].first_child;   // the first room inside
+    int child = nodes[parent].first_child;   // the first node inside
 
-    // Step 1: walk from room to room until there are no more (0 = none)
+    // Step 1: walk from node to node until there are no more (0 = none)
 
            while(child != 0){
 
@@ -31,11 +31,11 @@ int find_child(int parent, const unsigned char *name, int name_len){
             return child;
         }
 
-        child = nodes[child].next_sibling;   // go to the next door
+        child = nodes[child].next_sibling;   // go to the next node
     
     }
 
-    return 0;   // no room with that name
+    return 0;   // no node with that name
 }
 
 
@@ -50,7 +50,7 @@ int add_child(int parent, const unsigned char *name, int name_len){
     for(int i=1; i<MAX_NODES; i++){
         if(nodes[i].in_use == 0){
 
-            // Step 3: fill in the new room
+            // Step 3: fill in the new node
             nodes[i].in_use = 1;
             memcpy(nodes[i].name, name, name_len);
             nodes[i].name_len = name_len;
@@ -62,7 +62,7 @@ int add_child(int parent, const unsigned char *name, int name_len){
             nodes[i].next_sibling = nodes[parent].first_child;
             nodes[parent].first_child = i;
 
-            return i;   // the new room's number
+            return i;   // the new node's number
         }
     }
 
@@ -73,7 +73,7 @@ int add_child(int parent, const unsigned char *name, int name_len){
 
 int add_path(const unsigned char *topic, int topic_length){
 
-    int room = 0;   // we start at the front door (the root)
+    int node_num = 0;   // we start at the root
     int from = 0;   // where the current level starts in the topic
 
     while(from <= topic_length){
@@ -82,34 +82,31 @@ int add_path(const unsigned char *topic, int topic_length){
         int end = level_end(topic, topic_length, from);
         int name_len = end - from;
 
-        // Step 2: find the room, or build it if it's missing
-        int child = find_child(room, topic + from, name_len);
+        // Step 2: find the node, or build it if it's missing
+        int child = find_child(node_num, topic + from, name_len);
 
         if(child == 0){
-            child = add_child(room, topic + from, name_len);
+            child = add_child(node_num, topic + from, name_len);
         }
 
+        // still no node? it couldn't be built
         if(child == 0){
+            release_node(node_num);   // take back any empty nodes we built on the way
             return 0;
         }
 
-        // still no room? it couldn't be built
-        if(child == 0){
-            return 0;
-        }
-
-        // Step 3: go into that room, and move on to the next level
-        room = child;
+        // Step 3: go into that node, and move on to the next level
+        node_num = child;
         from = end + 1;   // the next level starts after the '/'
     }
 
-    return room;
+    return node_num;
 }
 
 
 int find_path(const unsigned char *topic, int topic_length){
 
-    int room = 0;   // we start at the front door (the root)
+    int node_num = 0;   // we start at the root
     int from = 0;   // where the current level starts in the topic
 
     while(from <= topic_length){
@@ -117,65 +114,65 @@ int find_path(const unsigned char *topic, int topic_length){
         int end = level_end(topic, topic_length, from);
         int name_len = end - from;
 
-        int child = find_child(room, topic + from, name_len);
+        int child = find_child(node_num, topic + from, name_len);
 
-        // the room isn't there: nobody is waiting for this topic
+        // the node isn't there: nobody is waiting for this topic
         if(child == 0){
             return 0;
         }
 
-        room = child;
+        node_num = child;
         from = end + 1;   // the next level starts after the '/'
     }
 
-    return room;
+    return node_num;
 }
 
 
-// Takes a room out of its parent's hallway and frees its slot.
-static void unhook(int room){
-    int *link = &nodes[nodes[room].parent].first_child;
+// Takes a node out of its parent's hallway and frees its slot.
+static void unhook(int node_num){
+    int *link = &nodes[nodes[node_num].parent].first_child;
 
-    // walk the hallway until we reach the note that points to this room
-    while(*link != room){
+    // walk the hallway until we reach the note that points to this node
+    while(*link != node_num){
         link = &nodes[*link].next_sibling;
     }
 
-    *link = nodes[room].next_sibling;   // skip over this room
-    nodes[room].in_use = 0;
+    *link = nodes[node_num].next_sibling;   // skip over this node
+    nodes[node_num].in_use = 0;
 }
 
 
-void release_room(int room){
+void release_node(int node_num){
 
-    // keep going while this room is empty (and isn't the root)
-    while(room != 0 && nodes[room].waiting == 0 && nodes[room].first_child == 0){
+    // keep going while this node is empty (and isn't the root)
+    while(node_num != 0 && nodes[node_num].waiting == 0 && nodes[node_num].first_child == 0){
 
-        int parent = nodes[room].parent;   // remember which room it was in
-        unhook(room);                      // remove it
-        room = parent;                     // now check that one
+        int parent = nodes[node_num].parent;   // remember which node it was in
+        unhook(node_num);                      // remove it
+        node_num = parent;                     // now check that one
     }
 }
 
 
-// What match_rooms is looking for, so walk() doesn't need 7 inputs.
+// What match_nodes is looking for, so walk() doesn't need 7 inputs.
 static const unsigned char *m_topic;   // the message's topic
 static int m_len;                      // its length
-static int *m_out;                     // where to write matching rooms
+static int *m_out;                     // where to write matching nodes
 static int m_count;                    // how many we've written
 static int m_max;                      // how many fit
 
-// A matching room: write it down (if there's space).
-static void save(int room){
+// A matching node: write it down (if there's space).
+static void save(int node_num){
     if(m_count < m_max){
-        m_out[m_count] = room;
+        m_out[m_count] = node_num;
         m_count = m_count + 1;
     }
 }
 
-static void walk(int room, int from);
+static void walk(int node_num, int from);
 
-// We went through a door into `child`, and the level we matched ended at `end`.
+// We moved into the node `child`, and the level we matched ended at `end`.
 static void step(int child, int end){
 
     // Step 2: was that the last level? then save it, else keep walking
@@ -183,42 +180,58 @@ static void step(int child, int end){
         if(end == m_len){
         save(child);              // last level: the people here get the message
     }else{
-        walk(child, end + 1);     // more levels: keep walking from inside this room
+        walk(child, end + 1);     // more levels: keep walking from inside this node
     }
 
 }
 
-// Standing in `room`, matching the level that starts at `from`.
-static void walk(int room, int from){
+// Standing in `node_num`, matching the level that starts at `from`.
+static void walk(int node_num, int from){
     int end = level_end(m_topic, m_len, from);
     int name_len = end - from;
 
-    // Step 1: door 1, the exact name
-        // Step 1: door 1, the exact name
-    int child = find_child(room, m_topic + from, name_len);
+    // check 1: the node with the exact name
+    int child = find_child(node_num, m_topic + from, name_len);
     if(child != 0){
         step(child, end);
     }
 
-    // Step 1: door 2, the '+' room
-    int plus = find_child(room, (const unsigned char *)"+", 1);
+    // check 2: the '+' node
+    int plus = find_child(node_num, (const unsigned char *)"+", 1);
     if(plus != 0){
         step(plus, end);
     }
 
-
-    // Step 1: door 2, the '+' room
-
 }
 
 
-int match_rooms(const unsigned char *topic, int topic_length, int *out, int max){
+int match_nodes(const unsigned char *topic, int topic_length, int *out, int max){
     m_topic = topic;
     m_len = topic_length;
     m_out = out;
     m_count = 0;
     m_max = max;
 
-    walk(0, 0);   // start at the front door, at the first level
+    walk(0, 0);   // start at the root, at the first level
     return m_count;
+}
+
+int valid_filter(const unsigned char *topic, int topic_length){
+
+    for(int i=0; i<topic_length; i++){
+        if(topic[i] == '+'){
+
+            // the letter before it must be '/' (or there is none)
+            if(i > 0 && topic[i - 1] != '/'){
+                return 0;
+            }
+
+            // the letter after it must be '/' (or there is none)
+            if(i + 1 < topic_length && topic[i + 1] != '/'){
+                return 0;
+            }
+        }
+    }
+
+    return 1;   // every '+' is a whole level
 }
