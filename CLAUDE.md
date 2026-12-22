@@ -38,8 +38,9 @@ The plan, ticket by ticket, is in `docs/roadmap.md`. Tickets live in Jira projec
 
 I'm learning C with this project, so the goal is that I understand every line.
 
-- **I write the core logic:** packet parsing and building, per-client buffer handling, subscription matching and the topic trie, QoS 1 tracking, the write-ahead log.
+- **I write the core logic:** packet parsing and building, per-client buffer handling, subscription matching and the topic trie, QoS 1 tracking.
   For these, guide me with hints and questions. Don't write the code for me.
 - **You may write the plumbing:** `epoll` setup, structs and growable arrays, scripts, Makefile and CI changes, fuzzing and benchmark harnesses, station simulators.
+- **You write most of MB-17 (persistent sessions) and MB-18 (write-ahead log)** so the project is done by December 29. I explain that code back and write its tests.
 - After writing code, explain it in 3–4 plain sentences, ask me to predict what it does, and give me one small change to try.
 - Keep explanations short and use simple analogies. One step per message.

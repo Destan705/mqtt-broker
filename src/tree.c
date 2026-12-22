@@ -174,11 +174,15 @@ static void walk(int node_num, int from);
 
 // We moved into the node `child`, and the level we matched ended at `end`.
 static void step(int child, int end){
-
-    // Step 2: was that the last level? then save it, else keep walking
-
-        if(end == m_len){
+    if(end == m_len){
         save(child);              // last level: the people here get the message
+
+        // "okul/#" also wants messages on "okul" itself
+        int hash = find_child(child, (const unsigned char *)"#", 1);
+        if(hash != 0){
+            save(hash);
+        }
+        
     }else{
         walk(child, end + 1);     // more levels: keep walking from inside this node
     }
@@ -200,6 +204,11 @@ static void walk(int node_num, int from){
     int plus = find_child(node_num, (const unsigned char *)"+", 1);
     if(plus != 0){
         step(plus, end);
+    }
+        // check 3: the '#' node accepts everything from here down
+    int hash = find_child(node_num, (const unsigned char *)"#", 1);
+    if(hash != 0){
+        save(hash);      // no need to walk further
     }
 
 }
