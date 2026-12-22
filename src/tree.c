@@ -245,6 +245,18 @@ int valid_filter(const unsigned char *topic, int topic_length){
                 return 0;
             }
         }
+        if(topic[i] == '#'){
+
+        // the character before it must be '/' (or there is none)
+        if(i > 0 && topic[i - 1] != '/'){
+            return 0;
+        }
+
+        // it must be the last character
+        if(i != topic_length - 1){
+            return 0;
+        }
+    }
     }
 
     return 1;   // every '+' is a whole level

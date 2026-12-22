@@ -206,6 +206,16 @@ int handle_packet(struct client *c, const unsigned char *pkt, int pkt_len){
         return -1;
     }
 
+    // a message must go to one exact topic, so no wildcards
+    for(int i=0; i<topic_length; i++){
+        char ch = pkt[start + 2 + i];        // one character of the topic
+
+        if(ch == '+' || ch == '#'){
+            printf("Wildcard in a PUBLISH topic.\n");
+            return -1;
+        }
+    }
+
     // the topic's name
     for(int i=0; i<topic_length; i++){
         printf("%c", pkt[start + 2 + i]);
