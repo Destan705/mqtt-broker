@@ -12,7 +12,11 @@ test: tests/test.c $(SRC) $(HDR)
 	$(CC) $(CFLAGS) tests/test.c $(SRC) -o test
 	./test
 
+# broker + fake weather stations + dashboard
+demo: hello
+	FILTER='$(FILTER)' scripts/demo.sh
+
 clean:
 	rm -rf hello test test.dSYM
 
-.PHONY: test clean
+.PHONY: test demo clean
