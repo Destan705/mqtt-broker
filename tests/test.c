@@ -3,6 +3,7 @@
 #include "parser.h"
 #include "buffer.h"
 #include "subs.h"
+#include "tree.h"
 
 // A fake handle_packet: it only counts how many packets it was given.
 static int handled = 0;
@@ -160,9 +161,48 @@ int main(void){
         failed++;
     }
 
-    return failed == 0 ? 0 : 1;
+          // Test 13: level_end finds where each level ends
+    const unsigned char *topic13 = (const unsigned char *)"okul/sinif1";
 
-    
+    if(level_end(topic13, 11, 0) == 4 &&     // the first level, okul
+       level_end(topic13, 11, 5) == 11){     // the last level, sinif1
+        printf("Test 13 passed\n");
+    }else{
+        printf("Test 13 FAILED\n");
+        failed++;
+    }
+
+        // Test 14: an exact topic matches only its own node
+    remove_subscriptions(&c);     // start with an empty tree
+    const unsigned char *topic14 = (const unsigned char *)"okul/sinif1/sicaklik";
+    int found[10];                // match_nodes writes the node numbers here
+
+    int exact = add_path(topic14, 20);     // the node for this topic
+
+    if(match_nodes(topic14, 20, found, 10) == 1 &&
+       found[0] == exact){
+        printf("Test 14 passed\n");
+    }else{
+        printf("Test 14 FAILED\n");
+        failed++;
+    }
+
+        // Test 15: '+' matches any name at its level
+    const unsigned char *plus15 = (const unsigned char *)"okul/+/sicaklik";         // a subscription
+    const unsigned char *message15 = (const unsigned char *)"okul/sinif2/sicaklik"; // a message
+
+    add_path(plus15, 15);     // put the subscription in the tree
+
+    if(match_nodes(topic14, 20, found, 10) == 2 &&       // sinif1: Ayse and Mehmet
+       match_nodes(message15, 20, found, 10) == 1){      // sinif2: only Mehmet
+        printf("Test 15 passed\n");
+    }else{
+        printf("Test 15 FAILED\n");
+        failed++;
+    }
+
+    return failed == 0 ? 0 : 1;
 }
+
 
 
