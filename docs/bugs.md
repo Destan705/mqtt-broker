@@ -1,0 +1,50 @@
+# Bugs
+
+Real bugs found and fixed in this broker. "Before commit" means testing caught it before it was committed.
+An AI assistant helped with testing and found some of these; see `ai-workflow.md`.
+
+## Fixed
+
+| # | Bug | How it was found | Fix | Commit | Test |
+|---|---|---|---|---|---|
+| 1 | A fake client ID length of 65535 in CONNECT made the parser read past the packet | malformed packet + AddressSanitizer | check the length against the bytes received | `ffa2c56` | 6 |
+| 2 | A read error on one client stopped the whole broker | code review | close only that client | `3bd92a2` | - |
+| 3 | The test program always exited with 0, so CI could never fail | setting up CI | count failures and exit with 1 | `557c1c0` | - |
+| 4 | A fake topic length in SUBSCRIBE read into other clients' buffers, and AddressSanitizer did not report it | malformed packet | check the length before reading the topic | before commit | - |
+| 5 | A SUBSCRIBE that was too short used old bytes left by the previous client | malformed packet | check the packet is long enough first | before commit | - |
+| 6 | A message sent just before the client hung up was lost | `mosquitto_pub` | handle the buffer before closing the client | `833944f` | - |
+| 7 | A SUBSCRIBE with several topics saved only the first, and the SUBACK had one answer instead of one per topic | `mosquitto_sub` with two `-t` | loop over every topic, answer each one | `bf5fb5a` | - |
+| 8 | A SUBSCRIBE with no topics was accepted | malformed packet | count the topics, drop the client if there are none | before commit | - |
+| 9 | Silent clients were only dropped when another client was talking | test with no other clients | run the check once per loop, not once per message | before commit | - |
+| 10 | A message on `x/test` was delivered to subscribers of `test`, because "no such node" (0) is also the root | test with topics nobody wants | stop as soon as a level is missing | before commit | - |
+| 11 | A failed subscription left empty nodes in the topic tree forever | counting nodes after failures | remove empty nodes when a subscription fails | `74dccbb` | - |
+| 12 | Filters that break the rules (`okul/sin+f`, or no characters) were accepted | reading the MQTT rules | `valid_filter` | `74dccbb`, `6322238` | 16 |
+
+## Known, not fixed yet
+
+| Bug | Planned for |
+|---|---|
+| The protocol level in CONNECT is printed but not checked | MB-20 |
+| The result of `write` is ignored, so a slow client could lose data | MB-16 |
+| A PUBLISH topic may contain `+`, which the rules forbid | MB-14, with `#` |
+| The QoS of a PUBLISH is not read, so a QoS 1 packet ID would be treated as part of the message | MB-16 |
+
+## What I learned
+
+### Bug 4: the over-read that AddressSanitizer missed
+
+A client can say its topic is 65535 characters long when it is really 4. My code believed it and read past the packet.
+AddressSanitizer did not report it, because all the client buffers sit side by side in one array. The extra bytes belonged to other clients, but they were still inside memory the program owns.
+I learned that tools do not replace checks: every length from the network has to be compared with the bytes that really arrived.
+
+### Bug 6: the lost message
+
+`mosquitto_pub` connects, sends its message and hangs up almost at once. The broker saw the hang-up and closed the client before looking at the bytes it had already read, so the message was lost.
+The fix was one line: handle what is in the buffer, then close.
+I learned that "the client left" does not mean "there is nothing left to do", and that testing with a real client finds problems my own test packets did not.
+
+### Bug 10: the message that went to the wrong people
+
+In the topic tree, 0 means "no such node", but 0 is also the root. When a message came for `x/test` and there was no node `x`, the search went on from the root, found `test`, and delivered the message to the wrong subscribers.
+The fix was to stop as soon as one level is missing.
+I learned to be careful when one value has two meanings, and to test what should not happen as well as what should.
