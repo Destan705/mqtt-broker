@@ -230,6 +230,41 @@ int main(void){
         failed++;
     }
 
+    // Test 18: '#' matches everything below its level
+    const unsigned char *hash18 = (const unsigned char *)"ev/#";              // a subscription
+    const unsigned char *home18 = (const unsigned char *)"ev/salon/isik";     // a message
+    const unsigned char *garden18 = (const unsigned char *)"bahce/isik";      // a message
+
+    add_path(hash18, 4);     // put the subscription in the tree
+
+    if(match_nodes(home18, 13, found, 10) == 1 &&        // inside ev
+       match_nodes(garden18, 10, found, 10) == 0 &&      // not inside ev
+       valid_filter((const unsigned char *)"ev/#/isik", 9) == 0){   // '#' must be last
+        printf("Test 18 passed\n");
+    }else{
+        printf("Test 18 FAILED\n");
+        failed++;
+    }
+
+    // Test 19: unsubscribing removes one topic and keeps the other
+    const unsigned char *park19 = (const unsigned char *)"park";
+    const unsigned char *deniz19 = (const unsigned char *)"deniz";
+
+    add_subscription(&c, park19, 4);
+    add_subscription(&c, deniz19, 5);
+
+    remove_subscription(&c, park19, 4);        // stop only park
+
+    int park = find_path(park19, 4);           // look for both nodes
+    int deniz = find_path(deniz19, 5);
+
+    if(park == 0 && deniz != 0){               // park is gone, deniz stayed
+        printf("Test 19 passed\n");
+    }else{
+        printf("Test 19 FAILED\n");
+        failed++;
+    }
+
     return failed == 0 ? 0 : 1;
 }
 

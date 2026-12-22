@@ -19,6 +19,7 @@ An AI assistant helped with testing and found some of these; see `ai-workflow.md
 | 10 | A message on `x/test` was delivered to subscribers of `test`, because "no such node" (0) is also the root | test with topics nobody wants | stop as soon as a level is missing | before commit | - |
 | 11 | A failed subscription left empty nodes in the topic tree forever | counting nodes after failures | remove empty nodes when a subscription fails | `74dccbb` | - |
 | 12 | Filters that break the rules (`okul/sin+f`, or no characters) were accepted | reading the MQTT rules | `valid_filter` | `74dccbb`, `6322238` | 16 |
+| 13 | A PUBLISH to a topic with `+` or `#` was accepted, which the rules forbid | reading the MQTT rules | refuse wildcards in a PUBLISH topic | `47fa44b` | - |
 
 ## Known, not fixed yet
 
@@ -26,7 +27,6 @@ An AI assistant helped with testing and found some of these; see `ai-workflow.md
 |---|---|
 | The protocol level in CONNECT is printed but not checked | MB-20 |
 | The result of `write` is ignored, so a slow client could lose data | MB-16 |
-| A PUBLISH topic may contain `+`, which the rules forbid | MB-14, with `#` |
 | The QoS of a PUBLISH is not read, so a QoS 1 packet ID would be treated as part of the message | MB-16 |
 
 ## What I learned
