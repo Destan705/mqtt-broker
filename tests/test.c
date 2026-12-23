@@ -128,7 +128,7 @@ int main(void){
         // Test 10: a subscription gets saved in the first mailbox
     unsigned char topic10[4] = {'t', 'e', 's', 't'};
 
-    if(add_subscription(&c, topic10, 4) == 0 &&
+    if(add_subscription(&c, topic10, 4, 0) == 0 &&
        subs[0].in_use == 1 &&
        strcmp(subs[0].topic, "test") == 0){
         printf("Test 10 passed\n");
@@ -141,7 +141,7 @@ int main(void){
     unsigned char topic11[256];
     memset(topic11, 'A', 256);    // 256 letter A's
 
-    if(add_subscription(&c, topic11, 256) == -1 &&
+    if(add_subscription(&c, topic11, 256, 0) == -1 &&
        subs[1].in_use == 0){
         printf("Test 11 passed\n");
     }else{
@@ -152,10 +152,10 @@ int main(void){
         // Test 12: when every mailbox is taken, the next one is refused
     static struct client crowd[MAX_SUBS];   // a different client for every mailbox
     for(int i=1; i<MAX_SUBS; i++){          // mailbox 0 is already taken by test 10
-        add_subscription(&crowd[i], topic10, 4);
+        add_subscription(&crowd[i], topic10, 4, 0);
     }
 
-    if(add_subscription(&crowd[0], topic10, 4) == -1){
+    if(add_subscription(&crowd[0], topic10, 4, 0) == -1){
         printf("Test 12 passed\n");
     }else{
         printf("Test 12 FAILED\n");
@@ -222,7 +222,7 @@ int main(void){
         // Test 17: a client's nodes are removed when it leaves
     const unsigned char *topic17 = (const unsigned char *)"ev/salon";
 
-    add_subscription(&c, topic17, 8);          // the client subscribes
+    add_subscription(&c, topic17, 8, 0);          // the client subscribes
     int before = find_path(topic17, 8);        // look for the node
 
     remove_subscriptions(&c);                  // the client leaves
@@ -255,8 +255,8 @@ int main(void){
     const unsigned char *park19 = (const unsigned char *)"park";
     const unsigned char *deniz19 = (const unsigned char *)"deniz";
 
-    add_subscription(&c, park19, 4);
-    add_subscription(&c, deniz19, 5);
+    add_subscription(&c, park19, 4, 0);
+    add_subscription(&c, deniz19, 5, 0);
 
     remove_subscription(&c, park19, 4);        // stop only park
 
@@ -273,8 +273,8 @@ int main(void){
     // Test 20: subscribing twice to one topic counts once
     const unsigned char *kedi20 = (const unsigned char *)"kedi";
 
-    add_subscription(&c, kedi20, 4);
-    add_subscription(&c, kedi20, 4);       // the same client, the same topic
+    add_subscription(&c, kedi20, 4, 0);
+    add_subscription(&c, kedi20, 4, 0);       // the same client, the same topic
 
     if(nodes[find_path(kedi20, 4)].waiting == 1){
         printf("Test 20 passed\n");

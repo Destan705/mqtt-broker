@@ -5,7 +5,7 @@
 struct subscription subs[MAX_SUBS];
 
 
-int add_subscription(struct client *c, const unsigned char *topic, int topic_length){
+int add_subscription(struct client *c, const unsigned char *topic, int topic_length, int qos){
 
     // Step 1: find a free slot
 
@@ -24,7 +24,8 @@ int add_subscription(struct client *c, const unsigned char *topic, int topic_len
         // does this client already have a mailbox for this topic?
     for(int i=0; i<MAX_SUBS; i++){
         if(subs[i].in_use == 1 && subs[i].c == c && subs[i].node_num == node_num){
-            return 0;     // already saved, nothing to do
+            subs[i].qos = qos;     // the newest QoS counts
+            return 0;     // already saved
         }
     }
 
@@ -36,6 +37,7 @@ int add_subscription(struct client *c, const unsigned char *topic, int topic_len
         memcpy(subs[i].topic, topic, topic_length);
         subs[i].topic[topic_length] = '\0';
         subs[i].node_num = node_num;
+        subs[i].qos = qos;     // do they have to sign?
         nodes[node_num].waiting = nodes[node_num].waiting + 1;   // one more person here
         return 0;   // saved, stop looking
 

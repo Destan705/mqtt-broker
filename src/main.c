@@ -121,6 +121,7 @@ int handle_packet(struct client *c, const unsigned char *pkt, int pkt_len){
 
         int pos = start + 2;   // bookmark: where the next pair starts
     int count = 0;         // how many topics we've read
+    unsigned char given[100];   // the QoS we gave for each topic
 
     while(pos < pkt_len){
         // more topics than the SUBACK has room for
@@ -157,12 +158,26 @@ int handle_packet(struct client *c, const unsigned char *pkt, int pkt_len){
             return -1;
         }
 
+        int want = pkt[pos + 2 + topic_length];     // the QoS byte, right after the topic
+
+        // 3 or more doesn't exist
+        if(want > 2){
+            printf("Invalid QoS.\n");
+            return -1;
+        }
+
+        // we only support 0 and 1
+        if(want == 2){
+            want = 1;
+        }
+
         // remember that this client wants this topic
-        if(add_subscription(c, pkt + pos + 2, topic_length) == -1){
+        if(add_subscription(c, pkt + pos + 2, topic_length, want) == -1){
             printf("Could not save the subscription.\n");
             return -1;
         }
         printf("Subscription saved.\n");
+        given[count] = want; // remember it for the SUBACK
         count = count + 1;   // one more topic
 
         // jump the bookmark past this pair: length (2) + topic + QoS (1)
@@ -175,14 +190,14 @@ int handle_packet(struct client *c, const unsigned char *pkt, int pkt_len){
         return -1;
     }
 
-    // the "got it!" reply: one QoS 0 code per topic
+    // the "got it!" reply: one QoS per topic
     unsigned char suback[4 + 100];        // room for up to 100 topics
     suback[0] = 0x90;                     // SUBACK
     suback[1] = 2 + count;                // bytes that follow: packet ID + one code per topic
     suback[2] = pkt[start+0];             // same packet ID
     suback[3] = pkt[start+1];
     for(int i=0; i<count; i++){
-        suback[4 + i] = 0x00;             // QoS 0 for each topic
+        suback[4 + i] = given[i];         // the QoS we gave for each topic
     }
 
     // send it to the client
