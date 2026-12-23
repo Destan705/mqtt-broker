@@ -150,15 +150,20 @@ int main(void){
     }
 
         // Test 12: when every mailbox is taken, the next one is refused
+    static struct client crowd[MAX_SUBS];   // a different client for every mailbox
     for(int i=1; i<MAX_SUBS; i++){          // mailbox 0 is already taken by test 10
-        add_subscription(&c, topic10, 4);
+        add_subscription(&crowd[i], topic10, 4);
     }
 
-    if(add_subscription(&c, topic10, 4) == -1){
+    if(add_subscription(&crowd[0], topic10, 4) == -1){
         printf("Test 12 passed\n");
     }else{
         printf("Test 12 FAILED\n");
         failed++;
+    }
+
+    for(int i=1; i<MAX_SUBS; i++){          // everyone leaves again
+        remove_subscriptions(&crowd[i]);
     }
 
           // Test 13: level_end finds where each level ends
@@ -262,6 +267,19 @@ int main(void){
         printf("Test 19 passed\n");
     }else{
         printf("Test 19 FAILED\n");
+        failed++;
+    }
+
+    // Test 20: subscribing twice to one topic counts once
+    const unsigned char *kedi20 = (const unsigned char *)"kedi";
+
+    add_subscription(&c, kedi20, 4);
+    add_subscription(&c, kedi20, 4);       // the same client, the same topic
+
+    if(nodes[find_path(kedi20, 4)].waiting == 1){
+        printf("Test 20 passed\n");
+    }else{
+        printf("Test 20 FAILED\n");
         failed++;
     }
 

@@ -21,6 +21,13 @@ int add_subscription(struct client *c, const unsigned char *topic, int topic_len
         return -1;   // the node couldn't be built
     }
 
+        // does this client already have a mailbox for this topic?
+    for(int i=0; i<MAX_SUBS; i++){
+        if(subs[i].in_use == 1 && subs[i].c == c && subs[i].node_num == node_num){
+            return 0;     // already saved, nothing to do
+        }
+    }
+
     for(int i=0; i<MAX_SUBS; i++){
     if(subs[i].in_use == 0){
 
