@@ -223,7 +223,27 @@ int handle_packet(struct client *c, const unsigned char *pkt, int pkt_len){
     printf("\n");
 
     // where the message starts, and how long it is
+       // the QoS is 2 bits inside the first byte
+    int qos = (pkt[0] >> 1) & 3;
+    printf("QoS=%d\n", qos);
+
+    if(qos > 1){
+        printf("QoS 2 is not supported.\n");
+        return -1;
+    }
+
+    // where the message starts
     int msg_start = start + 2 + topic_length;
+
+    if(qos == 1){
+        msg_start = msg_start + 2;     // skip the packet ID
+
+        if(msg_start > pkt_len){
+            printf("PUBLISH without a packet ID.\n");
+            return -1;
+        }
+    }
+
     int msg_length = pkt_len - msg_start;
 
     // the message
