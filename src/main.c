@@ -270,6 +270,15 @@ int handle_packet(struct client *c, const unsigned char *pkt, int pkt_len){
 
         }
     }
+        // QoS 1: tell the sender we have it, after delivering
+    if(qos == 1){
+        unsigned char puback[4];
+        puback[0] = 0x40;                    // PUBACK
+        puback[1] = 2;                       // bytes that follow: the packet ID
+        puback[2] = pkt[msg_start - 2];      // same packet ID
+        puback[3] = pkt[msg_start - 1];
+        write(c->fd, puback, sizeof(puback));
+    }
     }
 
     // the client doesn't want some topics anymore
