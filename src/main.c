@@ -584,6 +584,9 @@ int main(void){
     sa.sa_handler= handle_sigint;
     sigaction(SIGINT, &sa, NULL);
 
+    // sending to a client that is gone must not kill the broker
+    signal(SIGPIPE, SIG_IGN);
+
 
     printf("Hello World!\n");
     //Creating the socket

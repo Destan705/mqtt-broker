@@ -20,14 +20,17 @@ An AI assistant helped with testing and found some of these; see `ai-workflow.md
 | 11 | A failed subscription left empty nodes in the topic tree forever | counting nodes after failures | remove empty nodes when a subscription fails | `74dccbb` | - |
 | 12 | Filters that break the rules (`okul/sin+f`, or no characters) were accepted | reading the MQTT rules | `valid_filter` | `74dccbb`, `6322238` | 16 |
 | 13 | A PUBLISH to a topic with `+` or `#` was accepted, which the rules forbid | reading the MQTT rules | refuse wildcards in a PUBLISH topic | `47fa44b` | - |
+| 14 | A client that subscribed twice to the same topic got every message twice | subscribing twice | keep one subscription per client and topic | `2089265` | 20 |
+| 15 | The QoS of a PUBLISH was not read, so a QoS 1 packet ID was treated as part of the message | QoS 1 packet | read the QoS and skip the packet ID | `7feefa2` | - |
+| 16 | When a client left, its unconfirmed messages stayed on the waiting list, and could have been sent to the next client in its slot | counting the list after a client left | remove all of a client's messages when it leaves | `5035c8a` | 22 |
+| 17 | Sending to a client that had just vanished killed the whole broker (`SIGPIPE`) | a client that hangs up during a burst of messages | ignore `SIGPIPE` | MB-16 | - |
 
 ## Known, not fixed yet
 
 | Bug | Planned for |
 |---|---|
 | The protocol level in CONNECT is printed but not checked | MB-20 |
-| The result of `write` is ignored, so a slow client could lose data | MB-16 |
-| The QoS of a PUBLISH is not read, so a QoS 1 packet ID would be treated as part of the message | MB-16 |
+| The result of `write` is ignored, so a slow client could lose data | MB-20 |
 
 ## What I learned
 

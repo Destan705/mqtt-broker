@@ -330,6 +330,36 @@ int main(void){
         failed++;
     }
 
+    // Test 24: a full list refuses the next message
+    remove_pendings(&mehmet);               // start with an empty list
+
+    for(int i=0; i<MAX_PENDING; i++){       // fill every slot
+        add_pending(&ayse, i + 1, pkt21, 4);
+    }
+
+    int extra24 = add_pending(&ayse, 5000, pkt21, 4);     // one too many
+
+    if(extra24 == -1){
+        printf("Test 24 passed\n");
+    }else{
+        printf("Test 24 FAILED\n");
+        failed++;
+    }
+
+    // Test 25: a packet that is too long is refused
+    remove_pendings(&ayse);                 // empty the list again
+    static unsigned char big25[BUF_SIZE + 1];
+
+    int fits25 = add_pending(&ayse, 1, big25, BUF_SIZE);             // exactly fits
+    int toolong25 = add_pending(&ayse, 2, big25, BUF_SIZE + 1);      // one byte too many
+
+    if(fits25 == 0 && toolong25 == -1){
+        printf("Test 25 passed\n");
+    }else{
+        printf("Test 25 FAILED\n");
+        failed++;
+    }
+
     return failed == 0 ? 0 : 1;
 }
 
