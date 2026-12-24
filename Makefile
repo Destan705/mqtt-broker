@@ -2,7 +2,7 @@ CC = gcc
 CFLAGS = -Wall -Wextra -g -fsanitize=address,undefined -Isrc
 
 # Every broker file except main.c. The tests use these too.
-SRC = src/buffer.c src/parser.c src/subs.c src/tree.c
+SRC = src/buffer.c src/parser.c src/subs.c src/tree.c src/qos.c
 HDR = $(wildcard src/*.h)
 
 hello: src/main.c $(SRC) $(HDR)

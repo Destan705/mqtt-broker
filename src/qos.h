@@ -1,0 +1,26 @@
+#ifndef QOS_H
+#define QOS_H
+
+#include <time.h>
+#include "client.h"
+
+#define MAX_PENDING 1024   // how many unconfirmed messages the broker can remember
+
+// One line of the list: "this client hasn't confirmed this message yet".
+struct pending {
+    int in_use;                    // 0 = free slot, 1 = taken
+    struct client *c;              // who we're waiting for
+    int packet_id;                 // which message
+    unsigned char pkt[BUF_SIZE];   // the whole packet, in case we must send it again
+    int pkt_len;                   // how long it is
+    time_t sent_at;                // when we last sent it
+};
+
+// The whole list. Free slots have in_use = 0.
+extern struct pending pendings[MAX_PENDING];
+
+// Remembers a QoS 1 message until client c confirms it.
+// Returns 0 if it was saved, -1 if the list is full or the packet is too long.
+int add_pending(struct client *c, int packet_id, const unsigned char *pkt, int pkt_len);
+
+#endif
