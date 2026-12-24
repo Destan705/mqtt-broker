@@ -40,16 +40,79 @@ static int set_nonblocking(int fd){
 }
 
 
-// The one way a client leaves: stop watching it, close it, free its slot.
-static void close_client(struct client *c){
-    printf("client fd = %d closed\n", c->fd);
+// Deletes everything we know about a client and frees its slot.
+static void forget_client(struct client *c){
     remove_subscriptions(c);
     remove_pendings(c);
+    c->away = 0;
+    c->in_use = 0;
+}
+
+
+// The one way a client leaves: stop watching it and close it.
+// Its slot is freed too, unless it asked to be remembered.
+static void close_client(struct client *c){
+    printf("client fd = %d closed\n", c->fd);
     epoll_ctl(epfd, EPOLL_CTL_DEL, c->fd, NULL);
     close(c->fd);
-    c->in_use = 0;
     c->fd = -1;
     c->len = 0;
+
+    // it asked to be remembered: keep its slot, topics and messages
+    if(c->connected == 1 && c->clean == 0){
+        c->away = 1;
+        return;
+    }
+
+    forget_client(c);
+}
+
+
+// A client connected with an ID. Did we already know that ID?
+// Returns 1 if c got its old session back, 0 if it starts fresh.
+static int take_session(struct client *c){
+
+    // no name, so there is nothing to look for
+    if(c->id_length == 0){
+        return 0;
+    }
+
+    for(int i=0; i<MAX_CLIENTS; i++){
+        struct client *old = &clients[i];
+
+        // skip free slots, ourselves, and clients with another name
+        if(old->in_use == 0 || old == c || old->connected == 0){
+            continue;
+        }
+        if(old->id_length != c->id_length || memcmp(old->id, c->id, c->id_length) != 0){
+            continue;
+        }
+
+        // still online with the same name: the new one wins
+        if(old->away == 0){
+            close_client(old);
+        }
+
+        // it didn't want to be remembered, so closing it forgot everything
+        if(old->in_use == 0){
+            return 0;
+        }
+
+        // the new one wants a fresh start
+        if(c->clean == 1){
+            forget_client(old);
+            return 0;
+        }
+
+        // give the old topics and messages to the new slot
+        move_subscriptions(old, c);
+        move_pendings(old, c);
+        c->last_id = old->last_id;
+        forget_client(old);
+        return 1;
+    }
+
+    return 0;
 }
 
 
@@ -57,6 +120,11 @@ static void close_client(struct client *c){
 static void send_message(struct client *c, const unsigned char *topic, int topic_length,
                          const unsigned char *msg, int msg_length, int qos){
     static unsigned char out[BUF_SIZE];
+
+    // it's away, so there is no socket to send to
+    if(c->away == 1){
+        return;
+    }
 
     // bytes that follow the header: topic length (2) + topic + message, + packet ID (2) for QoS 1
     int body = 2 + topic_length + msg_length;
@@ -129,6 +197,12 @@ int handle_packet(struct client *c, const unsigned char *pkt, int pkt_len){
 
     if(type==1){
 
+        // only one CONNECT per connection
+        if(c->connected == 1){
+            printf("Second CONNECT.\n");
+            return -1;
+        }
+
         int result = check_connect(pkt, pkt_len, start);
 
         if(result==-1){
@@ -162,7 +236,26 @@ int handle_packet(struct client *c, const unsigned char *pkt, int pkt_len){
         }
         printf("\n");
 
+        // bit 1 of the flags: 1 = forget me when I leave, 0 = remember me
+        int clean = (pkt[start+7] >> 1) & 1;
+        printf("Clean session=%d\n", clean);
+
         unsigned char connack[4] = {0x20, 0x02, 0x00, 0x00};
+
+        // we can't remember a client with no name, or a name that's too long
+        if(id_length > MAX_ID || (id_length == 0 && clean == 0)){
+            printf("Client ID refused.\n");
+            connack[3] = 2;     // 2 = "I don't accept this ID"
+            write(c->fd, connack, sizeof(connack));
+            return -1;
+        }
+
+        memcpy(c->id, pkt + start + 12, id_length);
+        c->id_length = id_length;
+        c->clean = clean;
+        c->connected = 1;
+
+        connack[2] = take_session(c);     // 1 = "I remember you"
         write(c->fd, connack, sizeof(connack));
     }
 
@@ -471,6 +564,10 @@ static void accept_clients(int listen_fd){
         c->last_seen = time(NULL);   // it just arrived
         c->keepalive = 0;            // no limit until its CONNECT tells us
         c->last_id = 0;              // no packet IDs used yet
+        c->connected = 0;            // no CONNECT yet
+        c->id_length = 0;
+        c->clean = 1;
+        c->away = 0;
 
         // watch this client; when it's ready, epoll gives us back c
         struct epoll_event ev;
@@ -490,6 +587,11 @@ static void accept_clients(int listen_fd){
 
 // A client has bytes for us: read all of them into its buffer, then process it.
 static void read_client(struct client *c){
+    // it was closed a moment ago, because its name connected again
+    if(c->in_use == 0 || c->away == 1){
+        return;
+    }
+
     while(1){
         int space = BUF_SIZE - c->len;
 
@@ -536,8 +638,8 @@ static void drop_silent_clients(void){
     for(int i=0; i<MAX_CLIENTS; i++){
         struct client *c = &clients[i];
 
-        // skip free slots, and clients with no time limit (keep-alive 0)
-        if(c->in_use == 0 || c->keepalive == 0){
+        // skip free slots, clients that are away, and clients with no time limit (keep-alive 0)
+        if(c->in_use == 0 || c->away == 1 || c->keepalive == 0){
             continue;
         }
 
@@ -558,8 +660,8 @@ static void resend_late(void){
     for(int i=0; i<MAX_PENDING; i++){
         struct pending *p = &pendings[i];
 
-        // skip free slots
-        if(p->in_use == 0){
+        // skip free slots, and clients that are away
+        if(p->in_use == 0 || p->c->away == 1){
             continue;
         }
 
@@ -699,7 +801,7 @@ int main(void){
 
     // close every client that is still connected
     for(int i=0; i<MAX_CLIENTS; i++){
-        if(clients[i].in_use){
+        if(clients[i].in_use && clients[i].away == 0){
             close_client(&clients[i]);
         }
     }

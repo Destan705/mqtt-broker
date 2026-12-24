@@ -28,4 +28,7 @@ void remove_subscriptions(struct client *c);
 // Forgets one topic of client c (UNSUBSCRIBE). The client's other topics stay.
 void remove_subscription(struct client *c, const unsigned char *topic, int topic_length);
 
+// Gives all of one client's topics to another. Used when a client comes back in a new slot.
+void move_subscriptions(struct client *from, struct client *to);
+
 #endif

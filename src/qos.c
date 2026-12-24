@@ -58,3 +58,11 @@ void remove_pendings(struct client *c){
         }
     }
 }
+
+void move_pendings(struct client *from, struct client *to){
+    for(int i=0; i<MAX_PENDING; i++){
+        if(pendings[i].in_use == 1 && pendings[i].c == from){
+            pendings[i].c = to;     // same slot, new owner
+        }
+    }
+}

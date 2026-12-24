@@ -82,3 +82,11 @@ void remove_subscription(struct client *c, const unsigned char *topic, int topic
         }
     }
 }
+
+void move_subscriptions(struct client *from, struct client *to){
+    for(int i=0; i<MAX_SUBS; i++){
+        if(subs[i].in_use == 1 && subs[i].c == from){
+            subs[i].c = to;     // same slot, new owner
+        }
+    }
+}

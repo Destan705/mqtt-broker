@@ -33,4 +33,7 @@ void remove_pending(struct client *c, int packet_id);
 // Takes all of a client's messages off the list, when it leaves.
 void remove_pendings(struct client *c);
 
+// Gives all of one client's messages to another. Used when a client comes back in a new slot.
+void move_pendings(struct client *from, struct client *to);
+
 #endif
