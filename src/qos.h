@@ -5,6 +5,7 @@
 #include "client.h"
 
 #define MAX_PENDING 1024   // how many unconfirmed messages the broker can remember
+#define RESEND_AFTER 5   // seconds to wait for a PUBACK before sending again
 
 // One line of the list: "this client hasn't confirmed this message yet".
 struct pending {

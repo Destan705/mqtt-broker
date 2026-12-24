@@ -551,6 +551,32 @@ static void drop_silent_clients(void){
     }
 }
 
+// Sends every message again that has waited too long for its PUBACK.
+static void resend_late(void){
+    time_t now = time(NULL);   // the clock right now
+
+    for(int i=0; i<MAX_PENDING; i++){
+        struct pending *p = &pendings[i];
+
+        // skip free slots
+        if(p->in_use == 0){
+            continue;
+        }
+
+        long waited = now - p->sent_at;        // seconds since we sent it
+
+        // not late yet
+        if(waited < RESEND_AFTER){
+            continue;
+        }
+
+        // send it again
+        p->pkt[0] = p->pkt[0] | 0x08;          // mark it "sent again" (DUP)
+        write(p->c->fd, p->pkt, p->pkt_len);
+        p->sent_at = now;                      // restart the 5 seconds
+    }
+}
+
 int main(void){
 
     struct sigaction sa;
@@ -663,6 +689,9 @@ int main(void){
         
         // drop clients that went silent
         drop_silent_clients();
+
+        // send unconfirmed messages again
+        resend_late();
     }
 
     // close every client that is still connected
