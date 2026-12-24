@@ -394,6 +394,7 @@ static void accept_clients(int listen_fd){
 
         c->last_seen = time(NULL);   // it just arrived
         c->keepalive = 0;            // no limit until its CONNECT tells us
+        c->last_id = 0;              // no packet IDs used yet
 
         // watch this client; when it's ready, epoll gives us back c
         struct epoll_event ev;

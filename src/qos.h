@@ -23,4 +23,7 @@ extern struct pending pendings[MAX_PENDING];
 // Returns 0 if it was saved, -1 if the list is full or the packet is too long.
 int add_pending(struct client *c, int packet_id, const unsigned char *pkt, int pkt_len);
 
+// Gives the next packet ID for this client: 1, 2, 3 ... 65535, then 1 again.
+int next_packet_id(struct client *c);
+
 #endif

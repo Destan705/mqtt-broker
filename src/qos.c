@@ -27,3 +27,15 @@ int add_pending(struct client *c, int packet_id, const unsigned char *pkt, int p
 
     return -1;   // the list is full
 }
+
+int next_packet_id(struct client *c){
+    // Step 1: go to the next number
+    c->last_id = c->last_id + 1;
+
+    // Step 2: too big for 2 bytes? start again (0 isn't allowed)
+    if(c->last_id > 65535){
+        c->last_id = 1;
+    }
+
+    return c->last_id;
+}

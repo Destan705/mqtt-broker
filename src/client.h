@@ -15,6 +15,7 @@ struct client {
     int len;                     // how many bytes are in buf
     time_t last_seen;            // when we last heard from this client
     int keepalive;               // seconds it may stay quiet (from CONNECT), 0 = forever
+    int last_id;       // the last packet ID we used for this client (0 = none yet)
 };
 
 #endif
