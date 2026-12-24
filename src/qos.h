@@ -14,7 +14,8 @@ struct pending {
     int packet_id;                 // which message
     unsigned char pkt[BUF_SIZE];   // the whole packet, in case we must send it again
     int pkt_len;                   // how long it is
-    time_t sent_at;                // when we last sent it
+    time_t sent_at;                // when we last sent it, 0 = never (the client was away)
+    long number;                   // 1, 2, 3...: which message was saved first
 };
 
 // The whole list. Free slots have in_use = 0.

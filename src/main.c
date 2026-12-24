@@ -121,8 +121,8 @@ static void send_message(struct client *c, const unsigned char *topic, int topic
                          const unsigned char *msg, int msg_length, int qos){
     static unsigned char out[BUF_SIZE];
 
-    // it's away, so there is no socket to send to
-    if(c->away == 1){
+    // it's away: only QoS 1 messages are kept for later
+    if(c->away == 1 && qos == 0){
         return;
     }
 
@@ -173,7 +173,48 @@ static void send_message(struct client *c, const unsigned char *topic, int topic
         }
     }
 
+    // it's away, so there is no socket to send to: the message waits in the list
+    if(c->away == 1){
+        return;
+    }
+
     write(c->fd, out, pos);
+}
+
+
+// Sends one saved message, and restarts its 5 seconds.
+static void send_pending(struct pending *p){
+    if(p->sent_at != 0){
+        p->pkt[0] = p->pkt[0] | 0x08;      // mark it "sent again" (DUP)
+    }
+    write(p->c->fd, p->pkt, p->pkt_len);
+    p->sent_at = time(NULL);
+}
+
+
+// A client came back: send everything it hasn't confirmed, oldest first.
+static void send_missed(struct client *c){
+    long last = 0;     // the number of the message we just sent
+
+    while(1){
+        // find the oldest message we haven't sent yet
+        struct pending *next = NULL;
+        for(int i=0; i<MAX_PENDING; i++){
+            struct pending *p = &pendings[i];
+            if(p->in_use == 1 && p->c == c && p->number > last){
+                if(next == NULL || p->number < next->number){
+                    next = p;
+                }
+            }
+        }
+
+        if(next == NULL){
+            return;     // nothing left
+        }
+
+        send_pending(next);
+        last = next->number;
+    }
 }
 
 
@@ -257,6 +298,8 @@ int handle_packet(struct client *c, const unsigned char *pkt, int pkt_len){
 
         connack[2] = take_session(c);     // 1 = "I remember you"
         write(c->fd, connack, sizeof(connack));
+
+        send_missed(c);     // the messages it missed while it was away
     }
 
        if(type==8){
@@ -673,9 +716,7 @@ static void resend_late(void){
         }
 
         // send it again
-        p->pkt[0] = p->pkt[0] | 0x08;          // mark it "sent again" (DUP)
-        write(p->c->fd, p->pkt, p->pkt_len);
-        p->sent_at = now;                      // restart the 5 seconds
+        send_pending(p);
     }
 }
 
