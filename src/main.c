@@ -12,6 +12,7 @@
 #include "buffer.h"
 #include "subs.h"
 #include "tree.h"
+#include "qos.h"
 
 #define MAX_EVENTS 64   // how many ready sockets epoll_wait can hand back at once
 
@@ -48,6 +49,62 @@ static void close_client(struct client *c){
     c->in_use = 0;
     c->fd = -1;
     c->len = 0;
+}
+
+
+// Builds a PUBLISH packet for ONE subscriber and sends it.
+static void send_message(struct client *c, const unsigned char *topic, int topic_length,
+                         const unsigned char *msg, int msg_length, int qos){
+    static unsigned char out[BUF_SIZE];
+
+    // bytes that follow the header: topic length (2) + topic + message, + packet ID (2) for QoS 1
+    int body = 2 + topic_length + msg_length;
+    if(qos == 1){
+        body = body + 2;
+    }
+
+    if(body + 3 > BUF_SIZE){
+        printf("Message too big to pass on.\n");
+        return;
+    }
+
+    int pos = 0;                          // bookmark: where the next byte goes
+    out[pos++] = 0x30 | (qos << 1);       // PUBLISH, with the QoS inside
+
+    // the length: 1 byte up to 127, 2 bytes after that
+    if(body > 127){
+        out[pos++] = (body % 128) | 0x80;
+        out[pos++] = body / 128;
+    }else{
+        out[pos++] = body;
+    }
+
+    // the topic
+    out[pos++] = topic_length / 256;
+    out[pos++] = topic_length % 256;
+    memcpy(out + pos, topic, topic_length);
+    pos = pos + topic_length;
+
+    // QoS 1: our own packet ID
+    int packet_id = 0;
+    if(qos == 1){
+        packet_id = next_packet_id(c);
+        out[pos++] = packet_id / 256;
+        out[pos++] = packet_id % 256;
+    }
+
+    // the message
+    memcpy(out + pos, msg, msg_length);
+    pos = pos + msg_length;
+
+    // QoS 1: remember it until the PUBACK comes
+    if(qos == 1){
+        if(add_pending(c, packet_id, out, pos) == -1){
+            printf("Waiting list is full, this message can't be resent.\n");
+        }
+    }
+
+    write(c->fd, out, pos);
 }
 
 
@@ -278,8 +335,14 @@ int handle_packet(struct client *c, const unsigned char *pkt, int pkt_len){
             // this client waits in one of those nodes
             for(int k=0; k<n; k++){
                 if(subs[i].node_num == node_nums[k]){
-                    // pass the same packet on to this subscriber
-                    write(subs[i].c->fd, pkt, pkt_len);
+                    // use the smaller QoS: the sender's or the subscriber's
+                    int out_qos = qos;
+                    if(subs[i].qos < out_qos){
+                        out_qos = subs[i].qos;
+                    }
+
+                    // send this subscriber its own packet
+                    send_message(subs[i].c, pkt + start + 2, topic_length, pkt + msg_start, msg_length, out_qos);
                 }
             }
 
