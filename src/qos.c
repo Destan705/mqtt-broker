@@ -39,3 +39,22 @@ int next_packet_id(struct client *c){
 
     return c->last_id;
 }
+
+void remove_pending(struct client *c, int packet_id){
+    // look at every slot, and free the one with this client and this packet ID
+    for(int i=0; i<MAX_PENDING; i++){
+        if(pendings[i].in_use == 1 && pendings[i].c == c && pendings[i].packet_id == packet_id){
+            pendings[i].in_use = 0;     // the slot is free again
+            return;
+        }
+    }
+}
+
+void remove_pendings(struct client *c){
+    // look at every slot, and free all the ones that belong to this client
+    for(int i=0; i<MAX_PENDING; i++){
+        if(pendings[i].in_use == 1 && pendings[i].c == c){
+            pendings[i].in_use = 0;     // no return: there may be more
+        }
+    }
+}

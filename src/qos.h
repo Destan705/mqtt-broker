@@ -26,4 +26,10 @@ int add_pending(struct client *c, int packet_id, const unsigned char *pkt, int p
 // Gives the next packet ID for this client: 1, 2, 3 ... 65535, then 1 again.
 int next_packet_id(struct client *c);
 
+// Takes one message off the list: this client confirmed it with a PUBACK.
+void remove_pending(struct client *c, int packet_id);
+
+// Takes all of a client's messages off the list, when it leaves.
+void remove_pendings(struct client *c);
+
 #endif

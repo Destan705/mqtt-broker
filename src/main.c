@@ -44,6 +44,7 @@ static int set_nonblocking(int fd){
 static void close_client(struct client *c){
     printf("client fd = %d closed\n", c->fd);
     remove_subscriptions(c);
+    remove_pendings(c);
     epoll_ctl(epfd, EPOLL_CTL_DEL, c->fd, NULL);
     close(c->fd);
     c->in_use = 0;
@@ -357,6 +358,18 @@ int handle_packet(struct client *c, const unsigned char *pkt, int pkt_len){
         puback[3] = pkt[msg_start - 1];
         write(c->fd, puback, sizeof(puback));
     }
+    }
+
+    // a subscriber confirms a message we sent
+    if(type==4){
+        // too short to hold the packet ID
+        if(start + 2 > pkt_len){
+            printf("PUBACK packet too short.\n");
+            return -1;
+        }
+
+        int packet_id = pkt[start+0] * 256 + pkt[start+1];
+        remove_pending(c, packet_id);     // confirmed, so cross it off the list
     }
 
     // the client doesn't want some topics anymore
