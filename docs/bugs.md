@@ -31,6 +31,7 @@ An AI assistant helped with testing and found some of these; see `ai-workflow.md
 |---|---|
 | The protocol level in CONNECT is printed but not checked | MB-20 |
 | The result of `write` is ignored, so a slow client could lose data | MB-20 |
+| A client that stays online but never sends a PUBACK can still fill the whole waiting list | MB-20 |
 
 ## What I learned
 

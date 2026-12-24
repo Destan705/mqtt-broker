@@ -15,6 +15,7 @@
 #include "qos.h"
 
 #define MAX_EVENTS 64   // how many ready sockets epoll_wait can hand back at once
+#define KEEP_FREE  32   // slots we keep free for new clients
 
 
 static volatile sig_atomic_t running = 1;
@@ -169,7 +170,7 @@ static void send_message(struct client *c, const unsigned char *topic, int topic
     // QoS 1: remember it until the PUBACK comes
     if(qos == 1){
         if(add_pending(c, packet_id, out, pos) == -1){
-            printf("Waiting list is full, this message can't be resent.\n");
+            printf("Waiting list is full, this message was not saved.\n");
         }
     }
 
@@ -572,6 +573,45 @@ int handle_packet(struct client *c, const unsigned char *pkt, int pkt_len){
 }
 
 
+// Finds a free slot for a new client, or NULL if there is none.
+static struct client *find_slot(void){
+    for(int i=0; i<MAX_CLIENTS; i++){
+        if(clients[i].in_use == 0){
+            return &clients[i];
+        }
+    }
+    return NULL;
+}
+
+
+// Makes sure new clients always find a free slot.
+// Almost full? Forget the clients that have been away longest.
+static void keep_slots_free(void){
+    while(1){
+        int free_slots = 0;
+        struct client *oldest = NULL;     // away the longest
+
+        for(int i=0; i<MAX_CLIENTS; i++){
+            struct client *c = &clients[i];
+
+            if(c->in_use == 0){
+                free_slots = free_slots + 1;
+            }else if(c->away == 1 && (oldest == NULL || c->last_seen < oldest->last_seen)){
+                oldest = c;
+            }
+        }
+
+        // enough room, or everyone is online
+        if(free_slots >= KEEP_FREE || oldest == NULL){
+            return;
+        }
+
+        printf("Almost full, forgetting the client that has been away longest.\n");
+        forget_client(oldest);
+    }
+}
+
+
 // A new client is waiting: accept everyone who is waiting and add them to the watch list.
 static void accept_clients(int listen_fd){
     while(1){
@@ -585,14 +625,7 @@ static void accept_clients(int listen_fd){
             return;
         }
 
-        // find a free slot
-        struct client *c = NULL;
-        for(int i=0; i<MAX_CLIENTS; i++){
-            if(clients[i].in_use == 0){
-                c = &clients[i];
-                break;
-            }
-        }
+        struct client *c = find_slot();
 
         if(c == NULL || set_nonblocking(client_fd) == -1){
             printf("No room for client fd = %d\n", client_fd);
@@ -835,6 +868,9 @@ int main(void){
         
         // drop clients that went silent
         drop_silent_clients();
+
+        // make room for new clients
+        keep_slots_free();
 
         // send unconfirmed messages again
         resend_late();
