@@ -4,6 +4,7 @@
 #include "buffer.h"
 #include "subs.h"
 #include "tree.h"
+#include "qos.h"
 
 // A fake handle_packet: it only counts how many packets it was given.
 static int handled = 0;
@@ -280,6 +281,52 @@ int main(void){
         printf("Test 20 passed\n");
     }else{
         printf("Test 20 FAILED\n");
+        failed++;
+    }
+
+    // Test 21: a PUBACK removes only that client's message
+    static struct client ayse, mehmet;
+    unsigned char pkt21[4] = {0x32, 0x02, 0x00, 0x01};
+
+    add_pending(&ayse, 1, pkt21, 4);        // slot 0
+    add_pending(&mehmet, 1, pkt21, 4);      // slot 1
+
+    remove_pending(&ayse, 1);               // Ayse confirms
+    remove_pending(&ayse, 1);               // twice: must not touch Mehmet's
+
+    if(pendings[0].in_use == 0 &&           // Ayse's slot is free
+       pendings[1].in_use == 1){            // Mehmet's is still waiting
+        printf("Test 21 passed\n");
+    }else{
+        printf("Test 21 FAILED\n");
+        failed++;
+    }
+
+    // Test 22: when a client leaves, all of its messages go, and only its own
+    add_pending(&ayse, 2, pkt21, 4);        // slot 0
+    add_pending(&ayse, 3, pkt21, 4);        // slot 2
+
+    remove_pendings(&ayse);                 // Ayse leaves
+
+    if(pendings[0].in_use == 0 &&
+       pendings[1].in_use == 1 &&           // Mehmet's stays
+       pendings[2].in_use == 0){
+        printf("Test 22 passed\n");
+    }else{
+        printf("Test 22 FAILED\n");
+        failed++;
+    }
+
+    // Test 23: after the biggest packet ID, start again (never 0)
+    mehmet.last_id = 65534;
+
+    int first23 = next_packet_id(&mehmet);
+    int second23 = next_packet_id(&mehmet);
+
+    if(first23 == 65535 && second23 == 1){
+        printf("Test 23 passed\n");
+    }else{
+        printf("Test 23 FAILED\n");
         failed++;
     }
 
