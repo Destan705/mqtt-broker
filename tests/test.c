@@ -360,6 +360,66 @@ int main(void){
         failed++;
     }
 
+    // Test 26: a returning client keeps its topics
+    static struct client old26, new26;
+    const unsigned char *kus26 = (const unsigned char *)"kus";
+
+    add_subscription(&old26, kus26, 3, 0);     // she subscribes
+    move_subscriptions(&old26, &new26);        // she comes back in a new slot
+    remove_subscriptions(&old26);              // forget the old slot
+
+    int kept26 = find_path(kus26, 3);          // is her topic still there?
+
+    remove_subscriptions(&new26);              // now she leaves for good
+    int gone26 = find_path(kus26, 3);          // and now?
+
+    if(kept26 != 0 && gone26 == 0){
+        printf("Test 26 passed\n");
+    }else{
+        printf("Test 26 FAILED\n");
+        failed++;
+    }
+
+    // Test 27: a returning client keeps its unconfirmed messages
+    add_pending(&old26, 7, pkt21, 4);          // one message waits for her
+    move_pendings(&old26, &new26);             // she comes back in a new slot
+    remove_pendings(&old26);                   // forget the old slot
+
+    int count27 = 0;                           // messages waiting for the new slot
+    for(int i=0; i<MAX_PENDING; i++){
+        if(pendings[i].in_use == 1 && pendings[i].c == &new26){
+            count27 = count27 + 1;
+        }
+    }
+    remove_pendings(&new26);                   // clean up
+
+    if(count27 == 1){
+        printf("Test 27 passed\n");
+    }else{
+        printf("Test 27 FAILED\n");
+        failed++;
+    }
+
+    // Test 28: an away client can't fill the whole list
+    new26.away = 1;                            // she's away
+
+    for(int i=0; i<MAX_AWAY; i++){             // give her as many as allowed
+        add_pending(&new26, i + 1, pkt21, 4);
+    }
+
+    int extra28 = add_pending(&new26, 500, pkt21, 4);     // one too many for her
+    int other28 = add_pending(&mehmet, 1, pkt21, 4);      // is there still room for Mehmet?
+
+    remove_pendings(&new26);                   // clean up
+    remove_pendings(&mehmet);
+
+    if(extra28 == -1 && other28 == 0){
+        printf("Test 28 passed\n");
+    }else{
+        printf("Test 28 FAILED\n");
+        failed++;
+    }
+
     return failed == 0 ? 0 : 1;
 }
 
