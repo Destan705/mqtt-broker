@@ -13,9 +13,11 @@
 #include "subs.h"
 #include "tree.h"
 #include "qos.h"
+#include "wal.h"
 
 #define MAX_EVENTS 64   // how many ready sockets epoll_wait can hand back at once
 #define KEEP_FREE  32   // slots we keep free for new clients
+#define LOG_FILE "broker.wal"   // where we write down what we must not forget
 
 
 static volatile sig_atomic_t running = 1;
@@ -38,6 +40,18 @@ static int set_nonblocking(int fd){
         return -1;
     }
     return fcntl(fd, F_SETFL, flags | O_NONBLOCK);
+}
+
+
+// Writes one line in the log about a client, but only if it asked to be remembered.
+// Returns 0 if it's written (or not needed), -1 if the log failed.
+//   'C' = new client    'F' = forget it        'S' = subscribed    'U' = unsubscribed
+//   'M' = a message waits for it               'A' = it confirmed a message
+static int log_client(struct client *c, int type, const unsigned char *data, int data_length){
+    if(c->connected == 0 || c->clean == 1){
+        return 0;
+    }
+    return wal_add(type, c->id, c->id_length, data, data_length);
 }
 
 
@@ -101,6 +115,7 @@ static int take_session(struct client *c){
 
         // the new one wants a fresh start
         if(c->clean == 1){
+            log_client(old, 'F', NULL, 0);
             forget_client(old);
             return 0;
         }
@@ -118,13 +133,14 @@ static int take_session(struct client *c){
 
 
 // Builds a PUBLISH packet for ONE subscriber and sends it.
-static void send_message(struct client *c, const unsigned char *topic, int topic_length,
+// Returns 0 if all is well, -1 if the message had to go in the log but couldn't.
+static int send_message(struct client *c, const unsigned char *topic, int topic_length,
                          const unsigned char *msg, int msg_length, int qos){
     static unsigned char out[BUF_SIZE];
 
     // it's away: only QoS 1 messages are kept for later
     if(c->away == 1 && qos == 0){
-        return;
+        return 0;
     }
 
     // bytes that follow the header: topic length (2) + topic + message, + packet ID (2) for QoS 1
@@ -135,7 +151,7 @@ static void send_message(struct client *c, const unsigned char *topic, int topic
 
     if(body + 3 > BUF_SIZE){
         printf("Message too big to pass on.\n");
-        return;
+        return 0;
     }
 
     int pos = 0;                          // bookmark: where the next byte goes
@@ -171,15 +187,25 @@ static void send_message(struct client *c, const unsigned char *topic, int topic
     if(qos == 1){
         if(add_pending(c, packet_id, out, pos) == -1){
             printf("Waiting list is full, this message was not saved.\n");
+        }else{
+            // write it down: packet ID (2) + the packet
+            static unsigned char line[2 + BUF_SIZE];
+            line[0] = packet_id / 256;
+            line[1] = packet_id % 256;
+            memcpy(line + 2, out, pos);
+            if(log_client(c, 'M', line, 2 + pos) == -1){
+                return -1;
+            }
         }
     }
 
     // it's away, so there is no socket to send to: the message waits in the list
     if(c->away == 1){
-        return;
+        return 0;
     }
 
     write(c->fd, out, pos);
+    return 0;
 }
 
 
@@ -298,6 +324,14 @@ int handle_packet(struct client *c, const unsigned char *pkt, int pkt_len){
         c->connected = 1;
 
         connack[2] = take_session(c);     // 1 = "I remember you"
+
+        // a new client to remember: write it down before we say yes
+        if(connack[2] == 0 && log_client(c, 'C', NULL, 0) == -1){
+            return -1;
+        }
+        if(wal_sync() == -1){
+            return -1;
+        }
         write(c->fd, connack, sizeof(connack));
 
         send_missed(c);     // the messages it missed while it was away
@@ -372,6 +406,15 @@ int handle_packet(struct client *c, const unsigned char *pkt, int pkt_len){
             return -1;
         }
         printf("Subscription saved.\n");
+
+        // write it down: QoS (1) + the topic
+        unsigned char line[1 + MAX_TOPIC];
+        line[0] = want;
+        memcpy(line + 1, pkt + pos + 2, topic_length);
+        if(log_client(c, 'S', line, 1 + topic_length) == -1){
+            return -1;
+        }
+
         given[count] = want; // remember it for the SUBACK
         count = count + 1;   // one more topic
 
@@ -382,6 +425,11 @@ int handle_packet(struct client *c, const unsigned char *pkt, int pkt_len){
     // a SUBSCRIBE must ask for at least one topic
     if(count == 0){
         printf("SUBSCRIBE with no topics.\n");
+        return -1;
+    }
+
+    // on the disk first, then "got it!"
+    if(wal_sync() == -1){
         return -1;
     }
 
@@ -480,7 +528,9 @@ int handle_packet(struct client *c, const unsigned char *pkt, int pkt_len){
                     }
 
                     // send this subscriber its own packet
-                    send_message(subs[i].c, pkt + start + 2, topic_length, pkt + msg_start, msg_length, out_qos);
+                    if(send_message(subs[i].c, pkt + start + 2, topic_length, pkt + msg_start, msg_length, out_qos) == -1){
+                        return -1;     // no PUBACK, so the sender keeps its copy
+                    }
                 }
             }
 
@@ -488,6 +538,11 @@ int handle_packet(struct client *c, const unsigned char *pkt, int pkt_len){
     }
         // QoS 1: tell the sender we have it, after delivering
     if(qos == 1){
+        // on the disk first, then "got it!"
+        if(wal_sync() == -1){
+            return -1;
+        }
+
         unsigned char puback[4];
         puback[0] = 0x40;                    // PUBACK
         puback[1] = 2;                       // bytes that follow: the packet ID
@@ -507,6 +562,7 @@ int handle_packet(struct client *c, const unsigned char *pkt, int pkt_len){
 
         int packet_id = pkt[start+0] * 256 + pkt[start+1];
         remove_pending(c, packet_id);     // confirmed, so cross it off the list
+        log_client(c, 'A', pkt + start, 2);     // if this line gets lost, we only send it once more
     }
 
     // the client doesn't want some topics anymore
@@ -542,8 +598,15 @@ int handle_packet(struct client *c, const unsigned char *pkt, int pkt_len){
 
             remove_subscription(c, pkt + pos + 2, topic_length);
             printf("Subscription removed.\n");
+            if(log_client(c, 'U', pkt + pos + 2, topic_length) == -1){
+                return -1;
+            }
 
             pos = pos + 2 + topic_length;     // length (2) + topic, no QoS byte
+        }
+
+        if(wal_sync() == -1){
+            return -1;
         }
 
         // the "you're off the list" reply
@@ -607,6 +670,7 @@ static void keep_slots_free(void){
         }
 
         printf("Almost full, forgetting the client that has been away longest.\n");
+        log_client(oldest, 'F', NULL, 0);
         forget_client(oldest);
     }
 }
@@ -753,6 +817,89 @@ static void resend_late(void){
     }
 }
 
+// Finds a client we remember by its name, or NULL.
+static struct client *find_remembered(const unsigned char *id, int id_length){
+    for(int i=0; i<MAX_CLIENTS; i++){
+        struct client *c = &clients[i];
+        if(c->in_use == 1 && c->id_length == id_length && memcmp(c->id, id, id_length) == 0){
+            return c;
+        }
+    }
+    return NULL;
+}
+
+
+// The broker is starting: does again what one line of the log says.
+static void restore_line(const struct wal_record *r){
+    struct client *c = find_remembered(r->id, r->id_length);
+
+    // a client to remember
+    if(r->type == 'C' && c == NULL){
+        c = find_slot();
+        if(c == NULL){
+            printf("No room to restore a client.\n");
+            return;
+        }
+        c->in_use = 1;
+        c->fd = -1;
+        c->len = 0;
+        c->last_seen = time(NULL);
+        c->keepalive = 0;
+        c->last_id = 0;
+        c->connected = 1;
+        c->clean = 0;
+        c->away = 0;       // restore_log marks everyone away at the end
+        memcpy(c->id, r->id, r->id_length);
+        c->id_length = r->id_length;
+        return;
+    }
+
+    if(c == NULL){
+        return;     // we don't know this client anymore
+    }
+
+    if(r->type == 'F'){
+        forget_client(c);
+    }
+    if(r->type == 'S' && r->data_length >= 1){
+        add_subscription(c, r->data + 1, r->data_length - 1, r->data[0]);
+    }
+    if(r->type == 'U'){
+        remove_subscription(c, r->data, r->data_length);
+    }
+    if(r->type == 'M' && r->data_length > 2){
+        int packet_id = r->data[0] * 256 + r->data[1];
+        c->last_id = packet_id;     // keep counting from here
+        if(add_pending(c, packet_id, r->data + 2, r->data_length - 2) == -1){
+            printf("No room to restore a message.\n");
+        }
+    }
+    if(r->type == 'A' && r->data_length >= 2){
+        remove_pending(c, r->data[0] * 256 + r->data[1]);
+    }
+}
+
+
+// The broker is starting: reads the log and remembers everything again.
+static int restore_log(void){
+    int lines = wal_open(LOG_FILE, restore_line);
+    if(lines == -1){
+        return -1;
+    }
+
+    // nobody is connected yet
+    int count = 0;
+    for(int i=0; i<MAX_CLIENTS; i++){
+        if(clients[i].in_use == 1){
+            clients[i].away = 1;
+            count = count + 1;
+        }
+    }
+    printf("Read %d lines from the log, %d clients remembered.\n", lines, count);
+    return 0;
+}
+
+
 int main(void){
 
     struct sigaction sa;
@@ -802,6 +949,12 @@ int main(void){
 
     if(label==-1){
         perror("Failed to label the socket");
+        close(fd);
+        return 1;
+    }
+
+    // remember what we knew before the last stop or crash
+    if(restore_log() == -1){
         close(fd);
         return 1;
     }
@@ -883,6 +1036,8 @@ int main(void){
         }
     }
 
+    wal_sync();
+    wal_close();
     close(epfd);
     close(fd);
     return 0;
