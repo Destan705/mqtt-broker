@@ -342,12 +342,17 @@ int main(void){
 
     // Test 24: a full list refuses the next message
     remove_pendings(&mehmet);               // start with an empty list
+    static struct client many24[3];         // one client can't fill it alone
 
-    for(int i=0; i<MAX_PENDING; i++){       // fill every slot
-        add_pending(&ayse, i + 1, pkt21, 4);
+    for(int i=0; i<MAX_PENDING; i++){       // fill every slot, taking turns
+        add_pending(&many24[i % 3], i + 1, pkt21, 4);
     }
 
-    int extra24 = add_pending(&ayse, 5000, pkt21, 4);     // one too many
+    int extra24 = add_pending(&ayse, 5000, pkt21, 4);     // Ayse has 0 messages, but the list is full
+
+    for(int i=0; i<3; i++){                 // clean up
+        remove_pendings(&many24[i]);
+    }
 
     if(extra24 == -1){
         printf("Test 24 passed\n");
@@ -488,6 +493,26 @@ int main(void){
         printf("Test 31 passed\n");
     }else{
         printf("Test 31 FAILED\n");
+        failed++;
+    }
+
+    // Test 32: an online client can't fill the whole list
+    static struct client greedy32;                  // away is 0, so it's online
+
+    for(int i=0; i<MAX_ONLINE; i++){                // give it as many as allowed
+        add_pending(&greedy32, i + 1, pkt21, 4);
+    }
+
+    int extra32 = add_pending(&greedy32, 5000, pkt21, 4);     // one too many for it
+    int other32 = add_pending(&mehmet, 1, pkt21, 4);          // is there still room for Mehmet?
+
+    remove_pendings(&greedy32);                     // clean up
+    remove_pendings(&mehmet);
+
+    if(extra32 == -1 && other32 == 0){
+        printf("Test 32 passed\n");
+    }else{
+        printf("Test 32 FAILED\n");
         failed++;
     }
 
