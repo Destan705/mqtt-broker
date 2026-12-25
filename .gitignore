@@ -1,5 +1,6 @@
 hello
 test
+fuzz
 *.dSYM/
 *.wal
 *.wal.new

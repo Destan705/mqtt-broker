@@ -20,7 +20,13 @@ demo: hello
 crash: hello
 	scripts/crash_test.sh $(ROUNDS)
 
-clean:
-	rm -rf hello test test.dSYM
+# sends the broker random broken packets: make fuzz SECONDS=3600 SEED=7
+SECONDS = 60
+fuzz: tests/fuzz.c src/main.c $(SRC) $(HDR)
+	$(CC) $(CFLAGS) -O1 -U_FORTIFY_SOURCE -fno-sanitize-recover=all tests/fuzz.c $(SRC) -o fuzz
+	./fuzz $(SECONDS) $(SEED)
 
-.PHONY: test demo crash clean
+clean:
+	rm -rf hello test fuzz test.dSYM
+
+.PHONY: test demo crash fuzz clean

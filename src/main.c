@@ -280,6 +280,12 @@ int handle_packet(struct client *c, const unsigned char *pkt, int pkt_len){
     int length = parse_length(pkt, pkt_len, &start);
     printf("Lenght=%d\n", length);
 
+    // the first packet must be a CONNECT
+    if(type != 1 && c->connected == 0){
+        printf("No CONNECT yet.\n");
+        return -1;
+    }
+
     if(type==1){
 
         // only one CONNECT per connection
