@@ -410,6 +410,7 @@ int main(int argc, char **argv){
             keep_slots_free();
             clean_log();
             resend_late();
+            drop_slow_clients();
             tidy();
         }
         if(steps % 5000 == 0){

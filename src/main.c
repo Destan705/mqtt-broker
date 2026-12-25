@@ -92,6 +92,7 @@ static void close_client(struct client *c){
     close(c->fd);
     c->fd = -1;
     c->len = 0;
+    c->too_slow = 0;
 
     // it asked to be remembered: keep its slot, topics and messages
     if(c->connected == 1 && c->clean == 0){
@@ -149,6 +150,22 @@ static int take_session(struct client *c){
     }
 
     return 0;
+}
+
+
+// Sends a packet to a client. If it doesn't fit completely, the client is too slow.
+static void send_packet(struct client *c, const unsigned char *pkt, int pkt_len){
+    // already too slow: don't send it anything more
+    if(c->too_slow == 1){
+        return;
+    }
+
+    int sent = write(c->fd, pkt, pkt_len);     // how many bytes fit
+
+    if(sent != pkt_len){
+        printf("client fd = %d is too slow\n", c->fd);
+        c->too_slow = 1;     // drop_slow_clients disconnects it
+    }
 }
 
 
@@ -220,7 +237,7 @@ static int send_message(struct client *c, const unsigned char *topic, int topic_
         return 0;
     }
 
-    write(c->fd, out, pos);
+    send_packet(c, out, pos);
     return 0;
 }
 
@@ -230,7 +247,7 @@ static void send_pending(struct pending *p){
     if(p->sent_at != 0){
         p->pkt[0] = p->pkt[0] | 0x08;      // mark it "sent again" (DUP)
     }
-    write(p->c->fd, p->pkt, p->pkt_len);
+    send_packet(p->c, p->pkt, p->pkt_len);
     p->sent_at = time(NULL);
 }
 
@@ -337,7 +354,7 @@ int handle_packet(struct client *c, const unsigned char *pkt, int pkt_len){
         if(level != 4){
             printf("Wrong MQTT version.\n");
             connack[3] = 1;     // 1 = "I don't speak your version"
-            write(c->fd, connack, sizeof(connack));
+            send_packet(c, connack, sizeof(connack));
             return -1;
         }
 
@@ -345,7 +362,7 @@ int handle_packet(struct client *c, const unsigned char *pkt, int pkt_len){
         if(id_length > MAX_ID || (id_length == 0 && clean == 0)){
             printf("Client ID refused.\n");
             connack[3] = 2;     // 2 = "I don't accept this ID"
-            write(c->fd, connack, sizeof(connack));
+            send_packet(c, connack, sizeof(connack));
             return -1;
         }
 
@@ -363,7 +380,7 @@ int handle_packet(struct client *c, const unsigned char *pkt, int pkt_len){
         if(wal_sync() == -1){
             return -1;
         }
-        write(c->fd, connack, sizeof(connack));
+        send_packet(c, connack, sizeof(connack));
 
         send_missed(c);     // the messages it missed while it was away
     }
@@ -472,7 +489,7 @@ int handle_packet(struct client *c, const unsigned char *pkt, int pkt_len){
     }
 
     // send it to the client
-    write(c->fd, suback, 4 + count);
+    send_packet(c, suback, 4 + count);
     }
 
         if(type==3){
@@ -576,7 +593,7 @@ int handle_packet(struct client *c, const unsigned char *pkt, int pkt_len){
         puback[1] = 2;                       // bytes that follow: the packet ID
         puback[2] = pkt[msg_start - 2];      // same packet ID
         puback[3] = pkt[msg_start - 1];
-        write(c->fd, puback, sizeof(puback));
+        send_packet(c, puback, sizeof(puback));
     }
     }
 
@@ -643,14 +660,14 @@ int handle_packet(struct client *c, const unsigned char *pkt, int pkt_len){
         unsuback[1] = 2;                 // bytes that follow: the packet ID
         unsuback[2] = pkt[start+0];      // same packet ID
         unsuback[3] = pkt[start+1];
-        write(c->fd, unsuback, sizeof(unsuback));
+        send_packet(c, unsuback, sizeof(unsuback));
     }
 
     // the client checks we're still here
     if(type==12){
         // "yes, I'm here!"
         unsigned char pingresp[2] = {0xD0, 0x00};
-        write(c->fd, pingresp, sizeof(pingresp));
+        send_packet(c, pingresp, sizeof(pingresp));
     }
 
     // the client says goodbye
@@ -827,6 +844,15 @@ static void drop_silent_clients(void){
         if(quiet > c->keepalive * 3 / 2){
             printf("client fd = %d went silent\n", c->fd);
             close_client(c);
+        }
+    }
+}
+
+// Disconnects every client that couldn't keep up (see send_packet).
+static void drop_slow_clients(void){
+    for(int i=0; i<MAX_CLIENTS; i++){
+        if(clients[i].in_use == 1 && clients[i].too_slow == 1){
+            close_client(&clients[i]);
         }
     }
 }
@@ -1120,6 +1146,9 @@ int main(void){
 
         // send unconfirmed messages again
         resend_late();
+
+        // disconnect clients that couldn't keep up
+        drop_slow_clients();
     }
 
     // close every client that is still connected

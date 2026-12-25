@@ -22,6 +22,7 @@ struct client {
     int id_length;               // how many characters the name has
     int clean;                   // 1 = forget it when it leaves, 0 = remember it
     int away;                    // 1 = it left, but we still remember it
+    int too_slow;                // 1 = a packet didn't fit, so we must disconnect it
 };
 
 #endif
