@@ -327,6 +327,14 @@ int handle_packet(struct client *c, const unsigned char *pkt, int pkt_len){
 
         unsigned char connack[4] = {0x20, 0x02, 0x00, 0x00};
 
+        // we only speak MQTT 3.1.1
+        if(level != 4){
+            printf("Wrong MQTT version.\n");
+            connack[3] = 1;     // 1 = "I don't speak your version"
+            write(c->fd, connack, sizeof(connack));
+            return -1;
+        }
+
         // we can't remember a client with no name, or a name that's too long
         if(id_length > MAX_ID || (id_length == 0 && clean == 0)){
             printf("Client ID refused.\n");
