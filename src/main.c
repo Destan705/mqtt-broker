@@ -18,6 +18,7 @@
 #define MAX_EVENTS 64   // how many ready sockets epoll_wait can hand back at once
 #define KEEP_FREE  32   // slots we keep free for new clients
 #define LOG_FILE "broker.wal"   // where we write down what we must not forget
+#define CLEAN_AT (1024 * 1024)   // clean up the log when it's bigger than this (1 MB)
 
 
 static volatile sig_atomic_t running = 1;
@@ -52,6 +53,25 @@ static int log_client(struct client *c, int type, const unsigned char *data, int
         return 0;
     }
     return wal_add(type, c->id, c->id_length, data, data_length);
+}
+
+
+// Writes one waiting message in the log: packet ID (2) + the packet.
+static int log_message(struct client *c, int packet_id, const unsigned char *pkt, int pkt_len){
+    static unsigned char line[2 + BUF_SIZE];
+    line[0] = packet_id / 256;
+    line[1] = packet_id % 256;
+    memcpy(line + 2, pkt, pkt_len);
+    return log_client(c, 'M', line, 2 + pkt_len);
+}
+
+
+// Writes one subscription in the log: QoS (1) + the topic.
+static int log_subscription(struct client *c, int qos, const unsigned char *topic, int topic_length){
+    unsigned char line[1 + MAX_TOPIC];
+    line[0] = qos;
+    memcpy(line + 1, topic, topic_length);
+    return log_client(c, 'S', line, 1 + topic_length);
 }
 
 
@@ -188,12 +208,8 @@ static int send_message(struct client *c, const unsigned char *topic, int topic_
         if(add_pending(c, packet_id, out, pos) == -1){
             printf("Waiting list is full, this message was not saved.\n");
         }else{
-            // write it down: packet ID (2) + the packet
-            static unsigned char line[2 + BUF_SIZE];
-            line[0] = packet_id / 256;
-            line[1] = packet_id % 256;
-            memcpy(line + 2, out, pos);
-            if(log_client(c, 'M', line, 2 + pos) == -1){
+            // write it down
+            if(log_message(c, packet_id, out, pos) == -1){
                 return -1;
             }
         }
@@ -219,28 +235,29 @@ static void send_pending(struct pending *p){
 }
 
 
-// A client came back: send everything it hasn't confirmed, oldest first.
-static void send_missed(struct client *c){
-    long last = 0;     // the number of the message we just sent
-
-    while(1){
-        // find the oldest message we haven't sent yet
-        struct pending *next = NULL;
-        for(int i=0; i<MAX_PENDING; i++){
-            struct pending *p = &pendings[i];
-            if(p->in_use == 1 && p->c == c && p->number > last){
-                if(next == NULL || p->number < next->number){
-                    next = p;
-                }
+// Finds the oldest message saved after number last. c = whose messages, NULL = everyone's.
+// Returns NULL if there are no more.
+static struct pending *next_pending(struct client *c, long last){
+    struct pending *next = NULL;
+    for(int i=0; i<MAX_PENDING; i++){
+        struct pending *p = &pendings[i];
+        if(p->in_use == 1 && (c == NULL || p->c == c) && p->number > last){
+            if(next == NULL || p->number < next->number){
+                next = p;
             }
         }
+    }
+    return next;
+}
 
-        if(next == NULL){
-            return;     // nothing left
-        }
 
-        send_pending(next);
-        last = next->number;
+// A client came back: send everything it hasn't confirmed, oldest first.
+static void send_missed(struct client *c){
+    struct pending *p = next_pending(c, 0);
+
+    while(p != NULL){
+        send_pending(p);
+        p = next_pending(c, p->number);
     }
 }
 
@@ -407,11 +424,8 @@ int handle_packet(struct client *c, const unsigned char *pkt, int pkt_len){
         }
         printf("Subscription saved.\n");
 
-        // write it down: QoS (1) + the topic
-        unsigned char line[1 + MAX_TOPIC];
-        line[0] = want;
-        memcpy(line + 1, pkt + pos + 2, topic_length);
-        if(log_client(c, 'S', line, 1 + topic_length) == -1){
+        // write it down
+        if(log_subscription(c, want, pkt + pos + 2, topic_length) == -1){
             return -1;
         }
 
@@ -735,10 +749,20 @@ static void read_client(struct client *c){
     while(1){
         int space = BUF_SIZE - c->len;
 
+        // the buffer is full: handle the packets in it to make room
         if(space == 0){
-            printf("Buffer full, packet too big\n");
-            close_client(c);
-            return;
+            if(process_buffer(c) == -1){
+                close_client(c);
+                return;
+            }
+
+            // still full, so it's one packet that will never fit
+            if(c->len == BUF_SIZE){
+                printf("Buffer full, packet too big\n");
+                close_client(c);
+                return;
+            }
+            return;     // epoll wakes us again for the rest, after the other clients had their turn
         }
 
         ssize_t n = read(c->fd, c->buf + c->len, space);
@@ -900,6 +924,58 @@ static int restore_log(void){
 }
 
 
+// The log only grows. When it's big, write a new one with only what is true right now.
+static void clean_log(void){
+    static long clean_at = CLEAN_AT;
+
+    if(wal_size() < clean_at){
+        return;
+    }
+
+    long before = wal_size();
+    int ok = 1;
+
+    if(wal_start_new() == -1){
+        clean_at = before * 2;     // try again later
+        return;
+    }
+
+    // the clients we remember
+    for(int i=0; i<MAX_CLIENTS; i++){
+        if(clients[i].in_use == 1 && log_client(&clients[i], 'C', NULL, 0) == -1){
+            ok = 0;
+        }
+    }
+
+    // their topics
+    for(int i=0; i<MAX_SUBS && ok == 1; i++){
+        if(subs[i].in_use == 1 &&
+           log_subscription(subs[i].c, subs[i].qos, (unsigned char *)subs[i].topic, strlen(subs[i].topic)) == -1){
+            ok = 0;
+        }
+    }
+
+    // the messages that still wait, oldest first
+    struct pending *p = next_pending(NULL, 0);
+    while(p != NULL && ok == 1){
+        if(log_message(p->c, p->packet_id, p->pkt, p->pkt_len) == -1){
+            ok = 0;
+        }
+        p = next_pending(NULL, p->number);
+    }
+
+    if(wal_finish_new(ok) == 0){
+        printf("Cleaned up the log: %ld bytes before, %ld now.\n", before, wal_size());
+    }
+
+    // next time: when it has doubled
+    clean_at = wal_size() * 2;
+    if(clean_at < CLEAN_AT){
+        clean_at = CLEAN_AT;
+    }
+}
+
+
 int main(void){
 
     struct sigaction sa;
@@ -1024,6 +1100,9 @@ int main(void){
 
         // make room for new clients
         keep_slots_free();
+
+        // keep the log file short
+        clean_log();
 
         // send unconfirmed messages again
         resend_late();

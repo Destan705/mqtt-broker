@@ -24,6 +24,7 @@ An AI assistant helped with testing and found some of these; see `ai-workflow.md
 | 15 | The QoS of a PUBLISH was not read, so a QoS 1 packet ID was treated as part of the message | QoS 1 packet | read the QoS and skip the packet ID | `7feefa2` | - |
 | 16 | When a client left, its unconfirmed messages stayed on the waiting list, and could have been sent to the next client in its slot | counting the list after a client left | remove all of a client's messages when it leaves | `5035c8a` | 22 |
 | 17 | Sending to a client that had just vanished killed the whole broker (`SIGPIPE`) | a client that hangs up during a burst of messages | ignore `SIGPIPE` | MB-16 | - |
+| 18 | A client that sent several big messages quickly was dropped: the buffer was full of good packets, and we took them for one packet that is too big | 600 messages of 3000 bytes in one burst | when the buffer is full, handle the packets in it first | MB-18 | - |
 
 ## Known, not fixed yet
 

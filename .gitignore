@@ -2,3 +2,4 @@ hello
 test
 *.dSYM/
 *.wal
+*.wal.new

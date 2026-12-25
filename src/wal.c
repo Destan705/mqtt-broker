@@ -17,6 +17,14 @@
 static int log_fd = -1;       // the open log file
 static off_t log_size = 0;    // where the last good record ends
 static int unsynced = 0;      // 1 = we added something that may not be on the disk yet
+static int folder_unsynced = 0;   // 1 = the folder may still point to the old file
+
+static char log_path[4000];       // where the log file is
+static char new_path[4010];       // where we build a new one
+
+static int old_fd = -1;           // while cleaning up: the old file, still the real one
+static off_t old_size = 0;
+static int old_unsynced = 0;
 
 
 // A number made from all the bytes (CRC-32). If one byte changes, the number changes too.
@@ -89,6 +97,12 @@ int wal_open(const char *path, void (*handle)(const struct wal_record *r)){
     unsigned char header[HEADER];
     int count = 0;
 
+    if(strlen(path) >= sizeof(log_path)){
+        return -1;
+    }
+    strcpy(log_path, path);
+    snprintf(new_path, sizeof(new_path), "%s.new", path);
+
     log_fd = open(path, O_RDWR | O_CREAT | O_CLOEXEC, 0600);
     if(log_fd == -1){
         perror("Failed to open the log file");
@@ -96,6 +110,7 @@ int wal_open(const char *path, void (*handle)(const struct wal_record *r)){
     }
     log_size = 0;
     unsynced = 0;
+    folder_unsynced = 0;
 
     off_t file_size = lseek(log_fd, 0, SEEK_END);
     if(file_size == -1 || sync_folder(path) == -1){
@@ -201,6 +216,13 @@ int wal_sync(void){
     if(log_fd == -1){
         return -1;
     }
+    if(folder_unsynced == 1){
+        if(sync_folder(log_path) == -1){
+            perror("Failed to save the folder to disk");
+            return -1;
+        }
+        folder_unsynced = 0;
+    }
     if(unsynced == 0){
         return 0;     // nothing new
     }
@@ -209,6 +231,61 @@ int wal_sync(void){
         return -1;
     }
     unsynced = 0;
+    return 0;
+}
+
+
+long wal_size(void){
+    return log_size;
+}
+
+
+int wal_start_new(void){
+    if(log_fd == -1 || old_fd != -1){
+        return -1;
+    }
+
+    int fd = open(new_path, O_RDWR | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+    if(fd == -1){
+        perror("Failed to make a new log file");
+        return -1;
+    }
+
+    // keep the old one aside
+    old_fd = log_fd;
+    old_size = log_size;
+    old_unsynced = unsynced;
+
+    log_fd = fd;
+    log_size = 0;
+    unsynced = 1;
+    return 0;
+}
+
+
+int wal_finish_new(int ok){
+    if(old_fd == -1){
+        return -1;
+    }
+
+    // the new file must be on the disk before it takes the old one's place.
+    // rename is all or nothing: after a crash we have the old file or the new one, never half
+    if(ok == 0 || fsync(log_fd) == -1 || rename(new_path, log_path) == -1){
+        printf("Could not clean up the log, keeping the old one.\n");
+        close(log_fd);
+        unlink(new_path);
+        log_fd = old_fd;
+        log_size = old_size;
+        unsynced = old_unsynced;
+        old_fd = -1;
+        return -1;
+    }
+
+    close(old_fd);
+    old_fd = -1;
+    unsynced = 0;
+    folder_unsynced = 1;     // wal_sync takes care of it
+    wal_sync();
     return 0;
 }
 

@@ -28,6 +28,18 @@ int wal_add(int type, const unsigned char *id, int id_length, const unsigned cha
 // Waits until everything we added is really on the disk. Returns 0 if it is, -1 if not.
 int wal_sync(void);
 
+// How big the log file is, in bytes.
+long wal_size(void);
+
+// Cleaning up: starts an empty new file next to the old one. From now on wal_add writes there.
+// Returns 0, or -1 if it can't (then we just keep using the old file).
+int wal_start_new(void);
+
+// Puts the new file in the place of the old one. Call it when the new file is complete.
+// ok = 0 means something went wrong: throw the new file away and keep the old one.
+// Returns 0 if the new file is in use, -1 if we kept the old one.
+int wal_finish_new(int ok);
+
 void wal_close(void);
 
 #endif

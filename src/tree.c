@@ -233,6 +233,11 @@ int valid_filter(const unsigned char *topic, int topic_length){
     }
 
     for(int i=0; i<topic_length; i++){
+        // the MQTT rules don't allow a zero byte in a topic
+        if(topic[i] == '\0'){
+            return 0;
+        }
+
         if(topic[i] == '+'){
 
             // the letter before it must be '/' (or there is none)
