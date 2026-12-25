@@ -16,7 +16,11 @@ test: tests/test.c $(SRC) $(HDR)
 demo: hello
 	FILTER='$(FILTER)' scripts/demo.sh
 
+# kills the broker again and again, and checks that nothing confirmed is lost
+crash: hello
+	scripts/crash_test.sh $(ROUNDS)
+
 clean:
 	rm -rf hello test test.dSYM
 
-.PHONY: test demo clean
+.PHONY: test demo crash clean
