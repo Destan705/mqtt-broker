@@ -23,16 +23,20 @@ An AI assistant helped with testing and found some of these; see `ai-workflow.md
 | 14 | A client that subscribed twice to the same topic got every message twice | subscribing twice | keep one subscription per client and topic | `2089265` | 20 |
 | 15 | The QoS of a PUBLISH was not read, so a QoS 1 packet ID was treated as part of the message | QoS 1 packet | read the QoS and skip the packet ID | `7feefa2` | - |
 | 16 | When a client left, its unconfirmed messages stayed on the waiting list, and could have been sent to the next client in its slot | counting the list after a client left | remove all of a client's messages when it leaves | `5035c8a` | 22 |
-| 17 | Sending to a client that had just vanished killed the whole broker (`SIGPIPE`) | a client that hangs up during a burst of messages | ignore `SIGPIPE` | MB-16 | - |
-| 18 | A client that sent several big messages quickly was dropped: the buffer was full of good packets, and we took them for one packet that is too big | 600 messages of 3000 bytes in one burst | when the buffer is full, handle the packets in it first | MB-18 | - |
+| 17 | Sending to a client that had just vanished killed the whole broker (`SIGPIPE`) | a client that hangs up during a burst of messages | ignore `SIGPIPE` | `5ab97fd` | - |
+| 18 | A client that sent several big messages quickly was dropped: the buffer was full of good packets, and we took them for one packet that is too big | 600 messages of 3000 bytes in one burst | when the buffer is full, handle the packets in it first | `2597bd2` | - |
+| 19 | Clients that speak another MQTT version were accepted | reading the MQTT rules | check the level in CONNECT, answer "wrong version" | `ed25a10` | - |
+| 20 | A client could send messages without ever sending a CONNECT | the fuzzer, after 22 packets | the first packet must be a CONNECT | `b6ebcd2` | fuzzer |
+| 21 | One client that never sent a PUBACK filled the whole waiting list, and a confirmed message for someone else was lost | a client that never confirms | at most 500 waiting messages per online client | `4cc2ac5` | 32 |
+| 22 | The result of `write` was ignored: a slow client got half packets, and only 1,353 of 4,000 messages arrived whole | a client that stops reading | disconnect a client when a packet does not fit; its saved QoS 1 messages are sent again when it returns | `1d1178a` | - |
 
 ## Known, not fixed yet
 
 | Bug | Planned for |
 |---|---|
-| The protocol level in CONNECT is printed but not checked | MB-20 |
-| The result of `write` is ignored, so a slow client could lose data | MB-20 |
-| A client that stays online but never sends a PUBACK can still fill the whole waiting list | MB-20 |
+| Three clients that never send a PUBACK can still fill the waiting list together (500 each, 1024 places) | - |
+
+After these fixes, the fuzzer ran for one hour (seed 1798230695): 70,102,420 packets, 19,266,614 refused, no bugs found.
 
 ## What I learned
 
