@@ -5,6 +5,7 @@
 #include <fcntl.h>
 #include <errno.h>
 #include <netinet/in.h>
+#include <netinet/tcp.h>
 #include <string.h>
 #include <signal.h>
 #include "parser.h"
@@ -741,6 +742,10 @@ static void accept_clients(int listen_fd){
             close(client_fd);
             continue;
         }
+
+        // send small messages right away, don't wait for more
+        int on = 1;
+        setsockopt(client_fd, IPPROTO_TCP, TCP_NODELAY, &on, sizeof(on));
 
         c->in_use = 1;
         c->fd = client_fd;
