@@ -26,7 +26,16 @@ fuzz: tests/fuzz.c src/main.c $(SRC) $(HDR)
 	$(CC) $(CFLAGS) -O1 -U_FORTIFY_SOURCE -fno-sanitize-recover=all tests/fuzz.c $(SRC) -o fuzz
 	./fuzz $(SECONDS) $(SEED)
 
-clean:
-	rm -rf hello test fuzz test.dSYM
+# measures the speed of our broker and Mosquitto: make bench MESSAGES=10000
+# fast = the broker without the bug finders (sanitizers), because they slow it down
+fast: src/main.c $(SRC) $(HDR)
+	$(CC) -Wall -Wextra -O2 -U_FORTIFY_SOURCE -Isrc src/main.c $(SRC) -o fast
 
-.PHONY: test demo crash fuzz clean
+bench: fast tests/bench.c
+	$(CC) -Wall -Wextra -O2 tests/bench.c -o bench -pthread
+	scripts/bench.sh $(MESSAGES)
+
+clean:
+	rm -rf hello test fuzz fast bench test.dSYM
+
+.PHONY: test demo crash fuzz bench clean
