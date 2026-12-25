@@ -5,6 +5,7 @@
 #include "subs.h"
 #include "tree.h"
 #include "qos.h"
+#include "wal.h"
 
 // A fake handle_packet: it only counts how many packets it was given.
 static int handled = 0;
@@ -16,6 +17,15 @@ int handle_packet(struct client *c, const unsigned char *pkt, int pkt_len){
     handled++;
     return 0;
 }
+
+// For the log tests: wal_open calls this once for every line it reads back.
+static int lines_read = 0;
+
+static void count_line(const struct wal_record *r){
+    (void)r;
+    lines_read = lines_read + 1;
+}
+
 
 int main(void){
     int start = 0;
@@ -417,6 +427,67 @@ int main(void){
         printf("Test 28 passed\n");
     }else{
         printf("Test 28 FAILED\n");
+        failed++;
+    }
+
+    // Test 29: the log gives back what we wrote
+    const unsigned char *id29 = (const unsigned char *)"ayse";
+    const unsigned char *okul29 = (const unsigned char *)"okul";
+
+    remove("test.wal");                             // start with no file
+    wal_open("test.wal", count_line);
+
+    wal_add('C', id29, 4, NULL, 0);                 // ayse is a client
+    wal_add('S', id29, 4, okul29, 4);               // ayse wants okul
+    wal_close();                                    // the broker stops
+
+    int lines29 = wal_open("test.wal", count_line); // the broker starts again
+    wal_close();
+
+    if(lines29 == 2){
+        printf("Test 29 passed\n");
+    }else{
+        printf("Test 29 FAILED\n");
+        failed++;
+    }
+
+    // Test 30: a broken last line is cut off, the good ones stay
+    unsigned char broken30[11] = {0,0,0,3, 1,2,3,4, 'M',0,'x'};   // wrong checksum
+
+    FILE *f30 = fopen("test.wal", "ab");            // "ab" = add at the end
+    fwrite(broken30, 1, 11, f30);
+    fclose(f30);
+
+    int lines30 = wal_open("test.wal", count_line); // the broker starts again
+    wal_add('A', id29, 4, okul29, 2);               // write one more good line
+    wal_close();
+
+    int after30 = wal_open("test.wal", count_line); // and start once more
+    wal_close();
+
+    if(lines30 == 2 && after30 == 3){
+        printf("Test 30 passed\n");
+    }else{
+        printf("Test 30 FAILED\n");
+        failed++;
+    }
+
+    // Test 31: cleaning up keeps only what we copied
+    wal_open("test.wal", count_line);               // 3 lines in here
+
+    wal_start_new();                                // a new, empty log
+    wal_add('C', id29, 4, NULL, 0);                 // copy only "ayse is a client"
+    wal_finish_new(1);                              // swap them (1 = all went well)
+    wal_close();
+
+    int lines31 = wal_open("test.wal", count_line); // the broker starts again
+    wal_close();
+    remove("test.wal");                             // clean up after the tests
+
+    if(lines31 == 1){
+        printf("Test 31 passed\n");
+    }else{
+        printf("Test 31 FAILED\n");
         failed++;
     }
 
