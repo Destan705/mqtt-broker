@@ -12,17 +12,22 @@ int add_pending(struct client *c, int packet_id, const unsigned char *pkt, int p
         return -1;
     }
 
-    // an away client may not fill the whole list
+    // how many messages this client may have in the list
+    int limit = MAX_ONLINE;
     if(c->away == 1){
-        int count = 0;     // how many messages already wait for it
-        for(int i=0; i<MAX_PENDING; i++){
-            if(pendings[i].in_use == 1 && pendings[i].c == c){
-                count = count + 1;
-            }
+        limit = MAX_AWAY;
+    }
+
+    // how many it has now
+    int count = 0;
+    for(int i=0; i<MAX_PENDING; i++){
+        if(pendings[i].in_use == 1 && pendings[i].c == c){
+            count = count + 1;
         }
-        if(count >= MAX_AWAY){
-            return -1;
-        }
+    }
+
+    if(count >= limit){
+        return -1;
     }
 
     // Step 1: find a free slot
