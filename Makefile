@@ -39,7 +39,11 @@ bench: fast tests/bench.c
 	$(CC) -Wall -Wextra -O2 tests/bench.c -o bench -pthread
 	scripts/bench.sh $(MESSAGES)
 
+# a small MQTT client in C++, it sends pretend temperatures
+sensor: $(wildcard cpp/*)
+	g++ -std=c++20 -Wall -Wextra -g -fsanitize=address,undefined cpp/mqtt_client.cpp cpp/sensor.cpp -o sensor
+
 clean:
-	rm -rf hello test fuzz fast bench test.dSYM
+	rm -rf hello test fuzz fast bench sensor test.dSYM
 
 .PHONY: test demo crash broken fuzz bench clean
