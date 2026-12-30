@@ -8,10 +8,11 @@ I build this broker with Claude Code as a pair programmer. This page explains th
 
 ## Who writes what
 
-- **I write the core logic:** packet parsing, per-client buffers, subscription matching, QoS 1 tracking, the write-ahead log.
-  The AI only gives hints and asks questions for these parts.
-- **The AI may write plumbing:** event loop setup, CI, scripts, simulators and test harnesses.
-  I then predict what the code does, change one thing and run it, and explain it back before it's committed.
+- **I work out the core logic:** packet parsing, per-client buffers, subscription matching, QoS 1 tracking.
+  The AI guides me with hints and code with blanks, and I work out the missing parts. Sometimes it pastes the finished code for me.
+- **The AI wrote most of the persistent sessions (MB-17) and the write-ahead log (MB-18)**, to finish on time.
+  I explained them back and worked out the key parts of their tests.
+- **The AI writes the plumbing:** event loop setup, CI, scripts, simulators, the fuzzer and the speed test.
 
 ## The loop for each ticket
 

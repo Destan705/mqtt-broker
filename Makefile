@@ -20,6 +20,10 @@ demo: hello
 crash: hello
 	scripts/crash_test.sh $(ROUNDS)
 
+# sends the broker 16 broken packets, it must refuse them all: make broken ROUNDS=3
+broken: hello
+	scripts/broken_test.sh $(ROUNDS)
+
 # sends the broker random broken packets: make fuzz SECONDS=3600 SEED=7
 SECONDS = 60
 fuzz: tests/fuzz.c src/main.c $(SRC) $(HDR)
@@ -38,4 +42,4 @@ bench: fast tests/bench.c
 clean:
 	rm -rf hello test fuzz fast bench test.dSYM
 
-.PHONY: test demo crash fuzz bench clean
+.PHONY: test demo crash broken fuzz bench clean

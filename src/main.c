@@ -24,6 +24,8 @@
 
 static volatile sig_atomic_t running = 1;
 
+static int verbose = 0;     // 1 = print every packet, 0 = stay quiet (./hello -v turns it on)
+
 void handle_sigint(int sig) {
     (void)sig;
     running = 0;
@@ -285,18 +287,24 @@ static void send_missed(struct client *c){
 int handle_packet(struct client *c, const unsigned char *pkt, int pkt_len){
 
     // hex print
-    for(int i=0; i<pkt_len; i++){
-        printf("%02x ", pkt[i]);
+    if(verbose == 1){
+        for(int i=0; i<pkt_len; i++){
+            printf("%02x ", pkt[i]);
+        }
+        printf("\n");
     }
-    printf("\n");
 
     // type print
     int type = pkt[0]>>4;
-    printf("Type=%d\n", type);
+    if(verbose == 1){
+        printf("Type=%d\n", type);
+    }
 
     int start = 0;
     int length = parse_length(pkt, pkt_len, &start);
-    printf("Lenght=%d\n", length);
+    if(verbose == 1){
+        printf("Length=%d\n", length);
+    }
 
     // the first packet must be a CONNECT
     if(type != 1 && c->connected == 0){
@@ -502,7 +510,9 @@ int handle_packet(struct client *c, const unsigned char *pkt, int pkt_len){
 
     // how many letters the topic has
     int topic_length = pkt[start+0] * 256 + pkt[start+1];
-    printf("Topic length=%d\n", topic_length);
+    if(verbose == 1){
+        printf("Topic length=%d\n", topic_length);
+    }
 
     // the topic would end past the end of the packet
     if(start + 2 + topic_length > pkt_len){
@@ -521,15 +531,19 @@ int handle_packet(struct client *c, const unsigned char *pkt, int pkt_len){
     }
 
     // the topic's name
-    for(int i=0; i<topic_length; i++){
-        printf("%c", pkt[start + 2 + i]);
+    if(verbose == 1){
+        for(int i=0; i<topic_length; i++){
+            printf("%c", pkt[start + 2 + i]);
+        }
+        printf("\n");
     }
-    printf("\n");
 
     // where the message starts, and how long it is
        // the QoS is 2 bits inside the first byte
     int qos = (pkt[0] >> 1) & 3;
-    printf("QoS=%d\n", qos);
+    if(verbose == 1){
+        printf("QoS=%d\n", qos);
+    }
 
     if(qos > 1){
         printf("QoS 2 is not supported.\n");
@@ -551,10 +565,12 @@ int handle_packet(struct client *c, const unsigned char *pkt, int pkt_len){
     int msg_length = pkt_len - msg_start;
 
     // the message
-    for(int i=0; i<msg_length; i++){
-        printf("%c", pkt[msg_start + i]);
+    if(verbose == 1){
+        for(int i=0; i<msg_length; i++){
+            printf("%c", pkt[msg_start + i]);
+        }
+        printf("\n");
     }
-    printf("\n");
 
     // every node whose subscribers should get this message
     static int node_nums[MAX_NODES];
@@ -1021,7 +1037,12 @@ static void clean_log(void){
 }
 
 
-int main(void){
+int main(int argc, char **argv){
+
+    // ./hello -v prints every packet
+    if(argc > 1 && strcmp(argv[1], "-v") == 0){
+        verbose = 1;
+    }
 
     struct sigaction sa;
     memset(&sa, 0, sizeof(sa));
