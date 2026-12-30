@@ -43,6 +43,7 @@ Run these inside the container: `docker run -it --rm -v "$PWD":/broker mqtt-dev 
 |---|---|
 | `make test` | 32 unit tests, with AddressSanitizer and UBSan. CI runs them on every push |
 | `make crash` | kills the broker with `kill -9` while messages are being sent, restarts it, and checks that no confirmed message is lost |
+| `make broken` | sends 16 kinds of broken packets with a Python script, the broker must refuse them all |
 | `make fuzz` | sends random and broken packets, and stops at the first crash or broken rule |
 | `make bench` | measures speed, and compares it with Mosquitto |
 
@@ -50,19 +51,19 @@ The bugs this found, and how they were fixed, are in [docs/bugs.md](docs/bugs.md
 
 ## How fast it is
 
-Compared with Mosquitto 2.0.18, both in the same Docker container on a Mac, with 100-byte messages. Each number is the median of 3 runs of `make bench`.
+Compared with Mosquitto 2.0.18, both in the same Docker container on a Mac, with 100-byte messages. Each number is the median of 5 runs of `make bench`.
 
 | | This broker | Mosquitto |
 |---|---|---|
-| QoS 0 messages per second | 112,662 | 322,234 |
-| QoS 1 messages per second | 50,332 | 105,282 |
-| QoS 0 delay, p50 / p99 | 0.150 / 0.246 ms | 0.145 / 0.328 ms |
-| QoS 1 delay, p50 / p99 | 0.183 / 0.306 ms | 0.160 / 0.220 ms |
+| QoS 0 messages per second | 231,300 | 326,895 |
+| QoS 1 messages per second | 75,983 | 102,912 |
+| QoS 0 delay, p50 / p99 | 0.163 / 0.327 ms | 0.185 / 0.419 ms |
+| QoS 1 delay, p50 / p99 | 0.199 / 0.346 ms | 0.181 / 0.481 ms |
 | Clients at once | 1024 (its limit) | 5000 (where the test stops) |
 
-p50 is the typical delay, and 99% of messages are faster than p99. Delay is measured at 1000 messages per second. No messages were lost.
+p50 is the typical delay, and 99% of messages are faster than p99. Delay is measured at 1000 messages per second. No messages were lost. The numbers change from run to run: our QoS 1 speed was between 55,000 and 89,000.
 
-Turning on `TCP_NODELAY` made the biggest difference to the delay: in short runs of 500 messages, the QoS 0 p99 went from about 37 ms to about 0.2 ms.
+Two changes helped most. Packets are only printed with `./hello -v`, and that cut the broker's processor time by about 19%. Turning on `TCP_NODELAY` cut the delay: in short runs of 500 messages, the QoS 0 p99 went from about 37 ms to about 0.2 ms.
 
 ## What it can't do
 
