@@ -75,5 +75,6 @@ Two changes helped most. Packets are only printed with `./hello -v`, and that cu
 
 ## More
 
+- [docs/design.md](docs/design.md): five design decisions, why I made them, and what they cost
 - [docs/roadmap.md](docs/roadmap.md): the plan, ticket by ticket
 - [docs/ai-workflow.md](docs/ai-workflow.md): how I used AI, and who wrote what
