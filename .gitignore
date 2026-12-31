@@ -1,1 +1,9 @@
 hello
+test
+fuzz
+fast
+bench
+*.dSYM/
+*.wal
+*.wal.new
+sensor
