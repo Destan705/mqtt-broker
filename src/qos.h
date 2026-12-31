@@ -20,6 +20,9 @@ struct pending {
     long number;                   // 1, 2, 3...: which message was saved first
 };
 
+// Seconds on a clock that nobody can change. Only good for "how long ago?", not for the time of day.
+time_t seconds_now(void);
+
 // The whole list. Free slots have in_use = 0.
 extern struct pending pendings[MAX_PENDING];
 

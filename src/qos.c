@@ -5,6 +5,12 @@ struct pending pendings[MAX_PENDING];
 
 static long last_number = 0;   // the number we gave the last saved message
 
+time_t seconds_now(void){
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);     // read the clock into t
+    return t.tv_sec;                        // only the whole seconds
+}
+
 int add_pending(struct client *c, int packet_id, const unsigned char *pkt, int pkt_len){
 
     // too long to fit in the list
@@ -40,7 +46,7 @@ int add_pending(struct client *c, int packet_id, const unsigned char *pkt, int p
             pendings[i].packet_id = packet_id;
             memcpy(pendings[i].pkt, pkt, pkt_len);
             pendings[i].pkt_len = pkt_len;
-            pendings[i].sent_at = time(NULL);
+            pendings[i].sent_at = seconds_now();
             if(c->away == 1){
                 pendings[i].sent_at = 0;     // not sent yet, it waits for the client
             }

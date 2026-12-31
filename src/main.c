@@ -251,7 +251,7 @@ static void send_pending(struct pending *p){
         p->pkt[0] = p->pkt[0] | 0x08;      // mark it "sent again" (DUP)
     }
     send_packet(p->c, p->pkt, p->pkt_len);
-    p->sent_at = time(NULL);
+    p->sent_at = seconds_now();
 }
 
 
@@ -767,7 +767,7 @@ static void accept_clients(int listen_fd){
         c->fd = client_fd;
         c->len = 0;
 
-        c->last_seen = time(NULL);   // it just arrived
+        c->last_seen = seconds_now();  // it just arrived
         c->keepalive = 0;            // no limit until its CONNECT tells us
         c->last_id = 0;              // no packet IDs used yet
         c->connected = 0;            // no CONNECT yet
@@ -838,7 +838,7 @@ static void read_client(struct client *c){
         c->len = c->len + n;
         
         // we just heard from this client
-        c->last_seen = time(NULL);
+        c->last_seen = seconds_now();
 
     }
 
@@ -849,7 +849,7 @@ static void read_client(struct client *c){
 
 // Drops every client that has been quiet for longer than 1.5 × its keep-alive.
 static void drop_silent_clients(void){
-    time_t now = time(NULL);   // the clock right now
+    time_t now = seconds_now();   // the clock right now
 
     for(int i=0; i<MAX_CLIENTS; i++){
         struct client *c = &clients[i];
@@ -880,7 +880,7 @@ static void drop_slow_clients(void){
 
 // Sends every message again that has waited too long for its PUBACK.
 static void resend_late(void){
-    time_t now = time(NULL);   // the clock right now
+    time_t now = seconds_now();   // the clock right now
 
     for(int i=0; i<MAX_PENDING; i++){
         struct pending *p = &pendings[i];
@@ -928,7 +928,7 @@ static void restore_line(const struct wal_record *r){
         c->in_use = 1;
         c->fd = -1;
         c->len = 0;
-        c->last_seen = time(NULL);
+        c->last_seen = seconds_now();
         c->keepalive = 0;
         c->last_id = 0;
         c->connected = 1;

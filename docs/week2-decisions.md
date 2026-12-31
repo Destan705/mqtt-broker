@@ -67,7 +67,7 @@ I worked through these step by step while building, from December 9 to 14. The A
 
 **Decide.** A client set keepalive to 60 seconds. When will you drop it if it goes silent? Which clock will you use, and why not wall-clock time?
 
-> **Answer:** After more than 1.5 times its keepalive, so 90 seconds. The code uses `time(NULL)`, which is wall-clock time. That is a weak spot: if the computer's clock is changed, clients could be dropped too early or too late. `clock_gettime(CLOCK_MONOTONIC)` would be better, because it never jumps.
+> **Answer:** After more than 1.5 times its keepalive, so 90 seconds. In Week 2 the code used `time(NULL)`, which is wall-clock time. That was a mistake: if the computer's clock is changed, clients are dropped too early or too late. Now it uses `clock_gettime(CLOCK_MONOTONIC)`, which only counts forward.
 
 **Map it.** List every way a client can leave: `DISCONNECT`, `read` returning 0, an error, a malformed packet, a keepalive timeout. What does the cleanup function free or remove, and in what order?
 

@@ -29,6 +29,7 @@ An AI assistant helped with testing and found some of these; see `ai-workflow.md
 | 20 | A client could send messages without ever sending a CONNECT | the fuzzer, after 22 packets | the first packet must be a CONNECT | `53dd629` | fuzzer |
 | 21 | One client that never sent a PUBACK filled the whole waiting list, and a confirmed message for someone else was lost | a client that never confirms | at most 500 waiting messages per online client | `6854399` | 32 |
 | 22 | The result of `write` was ignored: a slow client got half packets, and only 1,353 of 4,000 messages arrived whole | a client that stops reading | disconnect a client when a packet does not fit; its saved QoS 1 messages are sent again when it returns | `c223304` | - |
+| 23 | Changing the computer's clock broke the timing: one hour forward dropped healthy clients, one hour back kept silent ones | answering a design question, then a test with a fake clock | use `CLOCK_MONOTONIC`, a clock that only counts forward | Dec 31 | - |
 
 ## Known, not fixed yet
 
